@@ -12,7 +12,7 @@ export const APP_VERSION = '1.1.1.1';
  * Refreshed by `build:release` / `build:msi` / `build:dist:exe` for update checks
  * when the GitHub tag version is unchanged (same-version republish).
  */
-export const APP_BUILD_STAMP = '261129_093640';
+export const APP_BUILD_STAMP = '261129_093954';
 
 /**
  * Human-readable build time from {@link APP_BUILD_STAMP} (`YYYY-MM-DD HH:MM:SS`).
