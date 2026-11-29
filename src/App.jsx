@@ -46,7 +46,7 @@ import { syncWb4sDocumentTitleFromFileName } from './wb4s/syncHostTitle.js';
  *   openEditor: object | null,
  *   syncInfo: object,
  *   allowClose: boolean,
- *   fullscreen?: boolean,
+ *   fullscreen?: boolean, // default true — edge-to-edge like the PDF viewer
  *   onClose: () => void,
  *   onRenamed: (entry?: { relativePath: string, name: string }) => void,
  *   onOpenFile?: (entry: object) => void | Promise<boolean>,
@@ -56,7 +56,7 @@ function OpenEditorLayer({
   openEditor,
   syncInfo,
   allowClose,
-  fullscreen = false,
+  fullscreen = true,
   onClose,
   onRenamed,
   onOpenFile,
@@ -327,6 +327,7 @@ function Nas4usbDesktop({
         openEditor={openEditor}
         syncInfo={syncInfo}
         allowClose
+        fullscreen
         onClose={onCloseEditor}
         onRenamed={onEditorRenamed}
         onOpenFile={onOpenFile}
