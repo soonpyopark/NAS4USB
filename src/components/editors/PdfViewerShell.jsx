@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import ViewerModal from './ViewerModal.jsx';
 import { AppModal, AppModalActions, AppModalBody, AppModalButton } from '../common/AppModal.jsx';
-import { IconSave } from './EditorModalIcons.jsx';
+import { IconClose, IconSave } from './EditorModalIcons.jsx';
 import { usePlaintextObjectUrl } from '../../hooks/usePlaintextObjectUrl.js';
 import { getPdfMimeType } from '../../lib/media/mediaTypes.js';
 import {
@@ -595,8 +595,10 @@ export default function PdfViewerShell({
     const page = await pdf.getPage(1);
     const scroller = scrollRef.current;
     const gap = twoUp ? 12 : 0;
-    const width = Math.max(240, (scroller?.clientWidth ?? 800) - 48);
-    const height = Math.max(240, (scroller?.clientHeight ?? 600) - 24);
+    // Use the full scroller box (scrollbar-gutter already reserved). No side inset
+    // so fit-width paints edge-to-edge without left/right margins.
+    const width = Math.max(240, scroller?.clientWidth ?? 800);
+    const height = Math.max(240, scroller?.clientHeight ?? 600);
     const pageWidthBudget = twoUp ? Math.max(120, (width - gap) / 2) : width;
 
     if (mode === 'fitWidth') return computeFitWidthScale(page, pageWidthBudget, rot);
@@ -3656,7 +3658,7 @@ export default function PdfViewerShell({
           )}
           <div
             ref={scrollRef}
-            className={`pdf-scroll h-full min-h-0 overflow-auto p-3${selectMode ? ' pdf-scroll--select' : ''}`}
+            className={`pdf-scroll h-full min-h-0 overflow-auto p-0${selectMode ? ' pdf-scroll--select' : ''}`}
           />
 
           {docReady && pageCount > 0 && (
@@ -3665,6 +3667,40 @@ export default function PdfViewerShell({
               role="group"
               aria-label="화면 스크롤"
             >
+              {allowClose ? (
+                <button
+                  type="button"
+                  className="pdf-page-fab__btn"
+                  onClick={() => {
+                    pulseFabOpaque();
+                    onClose();
+                  }}
+                  title="닫기"
+                  aria-label="닫기"
+                >
+                  <IconClose />
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="pdf-page-fab__btn"
+                disabled={!canSaveToFile}
+                onClick={() => {
+                  pulseFabOpaque();
+                  void handleSaveToFile();
+                }}
+                title={savingToFile ? '저장 중…' : '저장 (Ctrl+S)'}
+                aria-label={savingToFile ? '저장 중…' : '저장'}
+              >
+                {savingToFile ? (
+                  <span
+                    className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <IconSave />
+                )}
+              </button>
               <button
                 type="button"
                 className={`pdf-page-fab__btn${!chromeVisible ? ' pdf-page-fab__btn--active' : ''}`}
@@ -3687,22 +3723,22 @@ export default function PdfViewerShell({
               <button
                 type="button"
                 className="pdf-page-fab__btn"
-                disabled={!canSaveToFile}
                 onClick={() => {
                   pulseFabOpaque();
-                  void handleSaveToFile();
+                  toggleFabSide();
                 }}
-                title={savingToFile ? '저장 중…' : '저장 (Ctrl+S)'}
-                aria-label={savingToFile ? '저장 중…' : '저장'}
+                title={
+                  fabSide === 'left'
+                    ? '버튼을 오른쪽으로'
+                    : '버튼을 왼쪽으로'
+                }
+                aria-label={
+                  fabSide === 'left'
+                    ? '버튼을 오른쪽으로'
+                    : '버튼을 왼쪽으로'
+                }
               >
-                {savingToFile ? (
-                  <span
-                    className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"
-                    aria-hidden="true"
-                  />
-                ) : (
-                  <IconSave />
-                )}
+                {fabSide === 'left' ? <IconPdfFabDockRight /> : <IconPdfFabDockLeft />}
               </button>
               <button
                 type="button"
@@ -4041,8 +4077,8 @@ export default function PdfViewerShell({
           position: relative;
           width: fit-content;
           max-width: 100%;
-          margin: 0 auto 12px;
-          box-shadow: 0 1px 4px rgba(15, 23, 42, 0.18);
+          margin: 0 auto 8px;
+          box-shadow: none;
           background: #fff;
           cursor: text;
           box-sizing: border-box;

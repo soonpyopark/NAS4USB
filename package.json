@@ -1,6 +1,6 @@
 {
   "name": "nas4usb",
-  "version": "1.1.1-1",
+  "version": "1.1.1-2",
   "description": "Offline LAN NAS & real-time collaborative HWPX editor",
   "main": "main.js",
   "type": "module",
@@ -118,7 +118,7 @@
     "hls.js": "^1.7.4",
     "jszip": "^3.10.2",
     "katex": "^0.18.9",
-    "kordoc": "^4.25.32",
+    "kordoc": "^4.25.34",
     "lowlight": "^3.3.0",
     "node-forge": "^1.4.4",
     "pdf-lib": "^1.17.1",
