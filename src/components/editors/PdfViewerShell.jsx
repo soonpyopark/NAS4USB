@@ -332,9 +332,6 @@ export default function PdfViewerShell({
   const [chromeVisible, setChromeVisible] = useState(readPdfChromeVisible);
   const [selectMode, setSelectMode] = useState(readPdfSelectMode);
   const [wordsEpoch, setWordsEpoch] = useState(0);
-  const [iosHud, setIosHud] = useState(
-    /** @type {{ words: number, last: string }} */ ({ words: 0, last: '대기' }),
-  );
   const [docReady, setDocReady] = useState(false);
   const touchUi = useTouchUi();
   const [sidePanel, setSidePanel] = useState(
@@ -2046,7 +2043,6 @@ export default function PdfViewerShell({
     const activateWord = (pageNumber, wordIndex) => {
       const words = pageWordsRefs.current.get(pageNumber);
       if (!words?.[wordIndex]) {
-        setIosHud({ words: words?.length || 0, last: `단어 없음 (${wordIndex})` });
         return false;
       }
       const menu = selectionMenuRef.current;
@@ -2064,7 +2060,6 @@ export default function PdfViewerShell({
       }
       const picked = getTextBlockSelectionByIndices(words, from, to);
       if (!picked?.text?.trim()) {
-        setIosHud({ words: words.length, last: '선택 실패' });
         return false;
       }
       const startWord = words[from];
@@ -2075,10 +2070,6 @@ export default function PdfViewerShell({
         { x: startWord.x0, y: (startWord.y0 + startWord.y1) / 2 },
         { x: endWord.x1, y: (endWord.y0 + endWord.y1) / 2 },
       );
-      setIosHud({
-        words: words.length,
-        last: from === to ? `탭 “${words[wordIndex].text}”` : `범위 “${picked.text.slice(0, 18)}”`,
-      });
       return true;
     };
 
@@ -2103,9 +2094,7 @@ export default function PdfViewerShell({
         if (!drag || drag.touchPhase !== 'pending') return;
         clearSelectionDrag();
         lastTapRef.current = null;
-        if (openWordAtClient(pageNumber, clientX, clientY)) {
-          setIosHud({ words: pageWordsRefs.current.get(pageNumber)?.length || 0, last: '롱프레스 선택' });
-        }
+        openWordAtClient(pageNumber, clientX, clientY);
       }, LONG_PRESS_MS);
     };
 
@@ -2687,20 +2676,12 @@ export default function PdfViewerShell({
     const scroller = scrollRef.current;
     if (!scroller || !docReady) return;
     const iosPick = isAppleTouchDevice() && selectMode;
-    let visibleWords = 0;
-    let pageReady = false;
-    let wordsKnown = false;
     scroller.querySelectorAll('[data-pdf-page]').forEach((pageWrap) => {
       if (!(pageWrap instanceof HTMLElement)) return;
       const pageNumber = Number(pageWrap.dataset.pdfPage || '0');
       const hit = pageWrap.querySelector('[data-pdf-hit="1"]');
       if (!(hit instanceof HTMLElement)) return;
       const words = pageWordsRefs.current.get(pageNumber) || [];
-      if (pageNumber === currentPage) {
-        visibleWords = words.length;
-        pageReady = pageWrap.dataset.pdfReady === '1';
-        wordsKnown = pageWordsRefs.current.has(pageNumber);
-      }
       if (!iosPick) {
         clearIosWordTargets(hit);
         return;
@@ -2712,26 +2693,7 @@ export default function PdfViewerShell({
       paintIosWordTargets(hit, words, scale);
       hit.style.pointerEvents = words.length ? 'auto' : 'none';
     });
-    setIosHud((prev) => {
-      let last;
-      if (!iosPick) last = 'I 꺼짐 · 스크롤';
-      else if (!pageReady) last = '페이지 그리는 중';
-      else if (!wordsKnown) last = '단어 추출 중';
-      else if (!visibleWords) last = '이 페이지에 글자 없음(스캔?)';
-      else if (
-        !prev.last ||
-        prev.last === '대기' ||
-        prev.last.startsWith('I 꺼짐') ||
-        prev.last.includes('중') ||
-        prev.last.includes('없음')
-      ) {
-        last = '단어를 두 번 탭하세요';
-      } else {
-        last = prev.last;
-      }
-      return { words: visibleWords, last };
-    });
-  }, [currentPage, displayScale, docReady, rotation, selectMode, wordsEpoch]);
+  }, [displayScale, docReady, rotation, selectMode, wordsEpoch]);
 
   useEffect(() => {
     if (!marksContextMenu) return undefined;
@@ -3534,12 +3496,6 @@ export default function PdfViewerShell({
         </div>
       ) : null}
 
-      {isAppleTouchDevice() ? (
-        <div className="pdf-ios-debug" aria-live="polite">
-          I {selectMode ? '켜짐' : '꺼짐'} · {currentPage}쪽 단어 {iosHud.words}개 · {iosHud.last}
-        </div>
-      ) : null}
-
       <div className="relative flex min-h-0 flex-1 bg-slate-200">
         {showThumbnails && (
           <aside
@@ -4127,15 +4083,6 @@ export default function PdfViewerShell({
           position: absolute;
           background: rgba(51, 153, 255, 0.35);
           border-radius: 1px;
-        }
-        .pdf-ios-debug {
-          flex-shrink: 0;
-          padding: 4px 10px;
-          font-size: 11px;
-          line-height: 1.35;
-          color: #0f172a;
-          background: #fef3c7;
-          border-bottom: 1px solid #fcd34d;
         }
         .pdf-ios-word {
           position: absolute;
