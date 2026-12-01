@@ -10,6 +10,7 @@ import {
   IconHistory,
   IconImportHtml,
   IconImportHwpx,
+  IconImportMarkdown,
   IconImportOnenote,
 } from './EditorModalIcons.jsx';
 
@@ -90,6 +91,8 @@ export default function EditorModal({
   exportingHtml = false,
   onExportMarkdown,
   exportingMarkdown = false,
+  onImportMarkdown,
+  importingMarkdown = false,
   onExportHwpx,
   exportingHwpx = false,
   onImportHtml,
@@ -107,6 +110,7 @@ export default function EditorModal({
   const transferBusy =
     exportingHtml ||
     exportingMarkdown ||
+    importingMarkdown ||
     exportingHwpx ||
     exportingPdf ||
     printing ||
@@ -172,6 +176,17 @@ export default function EditorModal({
               disabled={transferBusy}
             >
               <IconExportHtml />
+            </HeaderIconButton>
+          )}
+          {onImportMarkdown && (
+            <HeaderIconButton
+              label="Markdown 가져오기"
+              busyLabel="가져오는 중…"
+              busy={importingMarkdown}
+              onClick={onImportMarkdown}
+              disabled={transferBusy}
+            >
+              <IconImportMarkdown />
             </HeaderIconButton>
           )}
           {onExportMarkdown && (

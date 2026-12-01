@@ -37,9 +37,11 @@ export default function HwpxEditorShell({
   const [showHistory, setShowHistory] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
   const [exportingMarkdown, setExportingMarkdown] = useState(false);
+  const [importingMarkdown, setImportingMarkdown] = useState(false);
   const [printing, setPrinting] = useState(false);
   const mountRef = useRef(null);
   const unbindRef = useRef(null);
+  const markdownImportInputRef = useRef(/** @type {HTMLInputElement | null} */ (null));
   const hwpxBase64Ref = useRef('');
   const diskRevisionRef = useRef('');
   const editorHandleRef = useRef(null);
@@ -250,7 +252,7 @@ export default function HwpxEditorShell({
   }, []);
 
   const handleExportMarkdown = useCallback(async () => {
-    if (exportingPdf || exportingMarkdown || printing) return;
+    if (exportingPdf || exportingMarkdown || importingMarkdown || printing) return;
     setExportingMarkdown(true);
     setLoadError(null);
     try {
@@ -267,10 +269,70 @@ export default function HwpxEditorShell({
     } finally {
       setExportingMarkdown(false);
     }
-  }, [exportingMarkdown, exportingPdf, fileName, printing, readLiveHwpxBase64]);
+  }, [exportingMarkdown, exportingPdf, fileName, importingMarkdown, printing, readLiveHwpxBase64]);
+
+  const handleImportMarkdown = useCallback(() => {
+    if (shareReadOnly || exportingPdf || exportingMarkdown || importingMarkdown || printing) return;
+    markdownImportInputRef.current?.click();
+  }, [exportingMarkdown, exportingPdf, importingMarkdown, printing, shareReadOnly]);
+
+  const handleImportMarkdownPicked = useCallback(
+    async (event) => {
+      const input = event.currentTarget;
+      const file = input.files?.[0];
+      input.value = '';
+      if (!file || shareReadOnly) return;
+      if (exportingPdf || exportingMarkdown || importingMarkdown || printing) return;
+
+      const { showAppChoice } = await import('../../lib/nativeDialog.js');
+      const choice = await showAppChoice({
+        title: 'Markdown 가져오기',
+        body: '현재 HWPX 내용을 선택한 Markdown으로 바꿀까요?\n(KORDOC으로 HWPX로 변환합니다.)',
+        primaryLabel: '바꾸기',
+        cancelLabel: '취소',
+      });
+      if (choice !== 'primary') return;
+
+      setImportingMarkdown(true);
+      setLoadError(null);
+      try {
+        const markdown = await file.text();
+        const { convertMarkdownToHwpxBase64 } = await import('../../lib/text/exportMarkdownAsHwpx.js');
+        const nextBase64 = await convertMarkdownToHwpxBase64(markdown);
+        const handle = editorHandleRef.current;
+        if (!handle?.setHwpxBase64) {
+          throw new Error('HWPX 편집기가 아직 준비되지 않았습니다.');
+        }
+        await handle.setHwpxBase64(nextBase64, 'import');
+        hwpxBase64Ref.current = nextBase64;
+        await workspace.writeBinary(nextBase64);
+        try {
+          const statInfo = await window.nas4usb.fs.stat(relativePath);
+          diskRevisionRef.current = statInfo?.modifiedAt ?? '';
+          if (doc) setTextDiskRevision(doc, 'documentBase64', diskRevisionRef.current);
+        } catch {
+          // diskRevision is optional
+        }
+      } catch (err) {
+        setLoadError(err instanceof Error ? err.message : 'Markdown 가져오기에 실패했습니다.');
+      } finally {
+        setImportingMarkdown(false);
+      }
+    },
+    [
+      doc,
+      exportingMarkdown,
+      exportingPdf,
+      importingMarkdown,
+      printing,
+      relativePath,
+      shareReadOnly,
+      workspace,
+    ],
+  );
 
   const handleExportPdf = useCallback(async () => {
-    if (exportingPdf || exportingMarkdown || printing) return;
+    if (exportingPdf || exportingMarkdown || importingMarkdown || printing) return;
     setExportingPdf(true);
     setLoadError(null);
     try {
@@ -296,10 +358,10 @@ export default function HwpxEditorShell({
     } finally {
       setExportingPdf(false);
     }
-  }, [exportingMarkdown, exportingPdf, fileName, printing, readLiveHwpxBase64]);
+  }, [exportingMarkdown, exportingPdf, fileName, importingMarkdown, printing, readLiveHwpxBase64]);
 
   const handlePrint = useCallback(async () => {
-    if (exportingPdf || exportingMarkdown || printing) return;
+    if (exportingPdf || exportingMarkdown || importingMarkdown || printing) return;
     setPrinting(true);
     setLoadError(null);
     try {
@@ -320,7 +382,7 @@ export default function HwpxEditorShell({
     } finally {
       setPrinting(false);
     }
-  }, [exportingMarkdown, exportingPdf, fileName, printing, readLiveHwpxBase64]);
+  }, [exportingMarkdown, exportingPdf, fileName, importingMarkdown, printing, readLiveHwpxBase64]);
 
   const handleClose = async () => {
     const canFlush = Boolean(!shareReadOnly && editorHandleRef.current && editorReady);
@@ -370,6 +432,10 @@ export default function HwpxEditorShell({
         hideSave={shareReadOnly}
         hideHistory={shareReadOnly}
         onShowHistory={() => setShowHistory(true)}
+        onImportMarkdown={
+          isLoading || shareReadOnly ? undefined : handleImportMarkdown
+        }
+        importingMarkdown={importingMarkdown}
         onExportMarkdown={isLoading ? undefined : handleExportMarkdown}
         exportingMarkdown={exportingMarkdown}
         onExportPdf={isLoading ? undefined : handleExportPdf}
@@ -415,6 +481,14 @@ export default function HwpxEditorShell({
           <div ref={mountRef} className="min-h-0 flex-1 overflow-hidden" />
         </div>
       </EditorModal>
+
+      <input
+        ref={markdownImportInputRef}
+        type="file"
+        accept=".md,.markdown,text/markdown,text/x-markdown"
+        hidden
+        onChange={handleImportMarkdownPicked}
+      />
 
       <HistoryModal
         open={showHistory}

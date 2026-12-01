@@ -110,6 +110,23 @@ export function IconPrint() {
   );
 }
 
+/** Markdown 가져오기 — document marked M with an arrow coming in */
+export function IconImportMarkdown() {
+  return (
+    <Glyph>
+      <path
+        fill="currentColor"
+        d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-8h-2v8H6V5h7Z"
+      />
+      <path fill="currentColor" d="M18 2v5.6l2.1-2.1 1.4 1.4L17 11.4 12.5 6.9l1.4-1.4L16 7.6V2Z" />
+      <path
+        fill="currentColor"
+        d="M8 13.2h1.4l1.1 2.6 1.1-2.6H13V19h-1.35v-3.2L10.4 19H9.6l-1.25-3.2V19H8Z"
+      />
+    </Glyph>
+  );
+}
+
 /** Markdown 내보내기 — document marked M with an arrow going out */
 export function IconExportMarkdown() {
   return (
