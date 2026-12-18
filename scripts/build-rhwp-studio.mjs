@@ -26,6 +26,35 @@ function run(cwd, command, args, { shell = false } = {}) {
   });
 }
 
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Windows AV / indexer can briefly lock files right after copy/write (errno -4094). */
+async function withFsRetry(label, fn, { attempts = 8, delayMs = 150 } = {}) {
+  let lastError;
+  for (let i = 0; i < attempts; i += 1) {
+    try {
+      return await fn();
+    } catch (error) {
+      lastError = error;
+      const code = error && typeof error === 'object' ? error.code : undefined;
+      const retryable = code === 'UNKNOWN' || code === 'EBUSY' || code === 'EPERM' || code === 'EACCES';
+      if (!retryable || i === attempts - 1) throw error;
+      await sleep(delayMs * (i + 1));
+    }
+  }
+  throw lastError;
+}
+
+async function readTextFile(filePath) {
+  return withFsRetry(`read ${filePath}`, () => fs.readFile(filePath, 'utf8'));
+}
+
+async function writeTextFile(filePath, contents) {
+  return withFsRetry(`write ${filePath}`, () => fs.writeFile(filePath, contents, 'utf8'));
+}
+
 async function ensureRhwpSource() {
   try {
     await fs.access(path.join(rhwpStudio, 'package.json'));
@@ -134,7 +163,7 @@ async function buildStudio() {
 
 async function stripEmbedBlockers(outDir) {
   const indexPath = path.join(outDir, 'index.html');
-  let html = await fs.readFile(indexPath, 'utf8');
+  let html = await readTextFile(indexPath);
   html = html
     .replace(/<script id="vite-plugin-pwa:register-sw"[^>]*><\/script>/g, '')
     .replace(/<link rel="manifest" href="[^"]*">/g, '')
@@ -142,8 +171,10 @@ async function stripEmbedBlockers(outDir) {
       '<script src="./theme-init.js"></script>',
       '<script src="./theme-init.js"></script>\n  <script src="./embed-init.js"></script>',
     );
-  await fs.writeFile(indexPath, html, 'utf8');
-  await fs.copyFile(path.join(root, 'scripts', 'rhwp-embed-init.js'), path.join(outDir, 'embed-init.js'));
+  await writeTextFile(indexPath, html);
+  await withFsRetry('copy embed-init.js', () =>
+    fs.copyFile(path.join(root, 'scripts', 'rhwp-embed-init.js'), path.join(outDir, 'embed-init.js')),
+  );
   for (const name of ['registerSW.js', 'sw.js', 'workbox-dcde9eb3.js', 'manifest.webmanifest']) {
     await fs.rm(path.join(outDir, name), { force: true });
   }
@@ -215,13 +246,13 @@ async function patchPcLocalFonts(outDir) {
   }
 
   const indexPath = path.join(outDir, 'index.html');
-  let html = await fs.readFile(indexPath, 'utf8');
+  let html = await readTextFile(indexPath);
   const anchor = '<option value="궁서">궁서</option>';
   const options = PC_LOCAL_FONTS.map((n) => `<option value="${n}">${n}</option>`);
   const missing = options.filter((opt) => !html.includes(opt));
   if (html.includes(anchor) && missing.length) {
     html = html.replace(anchor, `${anchor}\n        ${missing.join('\n        ')}`);
-    await fs.writeFile(indexPath, html, 'utf8');
+    await writeTextFile(indexPath, html);
     console.log(`[rhwp-studio] added PC font options → index.html`);
   }
 }
@@ -230,6 +261,8 @@ async function publishDist() {
   const distDir = path.join(rhwpStudio, 'dist');
   await fs.rm(publicOut, { recursive: true, force: true });
   await fs.cp(distDir, publicOut, { recursive: true });
+  // Give Windows a beat after bulk copy before patching index.html.
+  if (process.platform === 'win32') await sleep(250);
   await stripEmbedBlockers(publicOut);
   await patchNestedTableCellPath(publicOut);
   await patchPcLocalFonts(publicOut);

@@ -23,6 +23,28 @@ const CORNER_RADIUS_RATIO = 0.18;
 // 밝은 체커 배경(흰색/연회색)으로 간주할 임계값. 이보다 밝으면 배경으로 취급.
 const LIGHT_BG_THRESHOLD = 185;
 
+function sleepSync(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+/** Windows AV / indexer can briefly lock destinations (errno -4094). */
+function copyFileWithRetry(src, dest, { attempts = 8, delayMs = 150 } = {}) {
+  let lastError;
+  for (let i = 0; i < attempts; i += 1) {
+    try {
+      fs.copyFileSync(src, dest);
+      return;
+    } catch (error) {
+      lastError = error;
+      const code = error && typeof error === 'object' ? error.code : undefined;
+      const retryable = code === 'UNKNOWN' || code === 'EBUSY' || code === 'EPERM' || code === 'EACCES';
+      if (!retryable || i === attempts - 1) throw error;
+      sleepSync(delayMs * (i + 1));
+    }
+  }
+  throw lastError;
+}
+
 /**
  * 소스 이미지에서 실제 아트워크 영역을 검출해 정사각형으로 크롭하고,
  * 둥근 모서리(투명)를 적용한 마스터 PNG를 생성한다.
@@ -125,7 +147,7 @@ function syncIconPngToTargets(iconPngPath) {
 
   for (const target of targets) {
     fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.copyFileSync(iconPngPath, target);
+    copyFileWithRetry(iconPngPath, target);
   }
 
   console.log('[icons] icon.png (512px) → build/, public/, electron/, wb4s-editor/, src/wb4s/');
@@ -135,15 +157,15 @@ function syncIconPngToTargets(iconPngPath) {
  * @param {string} icon256Path
  */
 function syncDerivedPublicAssets(icon256Path, icon512Path, icon32Path, icon16Path) {
-  fs.copyFileSync(icon512Path, path.join(publicDir, 'icon-512.png'));
-  fs.copyFileSync(icon256Path, path.join(publicDir, 'apple-touch-icon.png'));
-  fs.copyFileSync(icon32Path, path.join(publicDir, 'favicon-32.png'));
-  fs.copyFileSync(icon16Path, path.join(publicDir, 'favicon-16.png'));
+  copyFileWithRetry(icon512Path, path.join(publicDir, 'icon-512.png'));
+  copyFileWithRetry(icon256Path, path.join(publicDir, 'apple-touch-icon.png'));
+  copyFileWithRetry(icon32Path, path.join(publicDir, 'favicon-32.png'));
+  copyFileWithRetry(icon16Path, path.join(publicDir, 'favicon-16.png'));
 
   for (const size of [16, 32, 48, 64, 128, 256, 512, 1024]) {
     const from = path.join(buildDir, `icon-${size}.png`);
     if (fs.existsSync(from)) {
-      fs.copyFileSync(from, path.join(publicDir, `icon-${size}.png`));
+      copyFileWithRetry(from, path.join(publicDir, `icon-${size}.png`));
     }
   }
 }
@@ -166,8 +188,8 @@ async function generatePlatformIcons(icon512Path) {
   const icoBuffer = await pngToIco(icoFiles.map((fileName) => path.join(buildDir, fileName)));
   const icoPath = path.join(buildDir, 'icon.ico');
   fs.writeFileSync(icoPath, icoBuffer);
-  fs.copyFileSync(icoPath, path.join(publicDir, 'favicon.ico'));
-  fs.copyFileSync(icoPath, path.join(electronDir, 'icon.ico'));
+  copyFileWithRetry(icoPath, path.join(publicDir, 'favicon.ico'));
+  copyFileWithRetry(icoPath, path.join(electronDir, 'icon.ico'));
   console.log(`[icons] icon.ico (${icoFiles.length} sizes, up to 1024px) → build/, public/favicon.ico, electron/`);
 
   const icnsBase = path.join(buildDir, 'icon');

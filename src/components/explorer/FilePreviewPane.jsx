@@ -399,36 +399,37 @@ export default function FilePreviewPane({
           <p className="file-preview-pane__title" title={titleName}>
             <span className="file-preview-pane__title-name">{titleName}</span>
             {entry && !entry.isDirectory ? (
-              <span className="file-preview-pane__title-size">({formatByteSize(entry.size)})</span>
+              <span className="file-preview-pane__title-meta">{formatByteSize(entry.size)}</span>
             ) : null}
           </p>
           <div className="file-preview-pane__actions">
-            {touchUi ? (
-              <button type="button" className="nas-btn-ghost file-preview-pane__btn" onClick={onClose}>
-                뒤로
+            {entry && typeof onOpenFull === 'function' ? (
+              <button
+                type="button"
+                className="file-preview-pane__btn-primary"
+                onClick={() => onOpenFull(entry)}
+              >
+                {entry.isDirectory ? '폴더 열기' : '열기'}
               </button>
             ) : null}
-            {parentPath && typeof onPreview === 'function' ? (
+            {touchUi && parentPath && typeof onPreview === 'function' ? (
               <button
                 type="button"
                 className="nas-btn-ghost file-preview-pane__btn"
                 onClick={() => onPreview(folderStub(parentPath))}
+                title="상위"
+                aria-label="상위 폴더"
               >
-                상위
+                ↑
               </button>
             ) : null}
-            {entry && typeof onOpenFull === 'function' ? (
-              <button
-                type="button"
-                className="nas-btn-ghost file-preview-pane__btn"
-                onClick={() => onOpenFull(entry)}
-              >
-                {entry.isDirectory ? '폴더 열기' : '열기(편집)'}
+            {touchUi ? (
+              <button type="button" className="nas-btn-ghost file-preview-pane__btn" onClick={onClose} title="닫기">
+                ✕
               </button>
-            ) : null}
-            {touchUi ? null : (
-              <button type="button" className="nas-btn-ghost file-preview-pane__btn" onClick={onClose}>
-                닫기
+            ) : (
+              <button type="button" className="nas-btn-ghost file-preview-pane__btn" onClick={onClose} title="닫기">
+                ✕
               </button>
             )}
           </div>
@@ -576,9 +577,6 @@ export default function FilePreviewPane({
             <p className="file-preview-pane__empty">{error}</p>
           ) : kind === 'image' || kind === 'comic' || kind === 'pdf' ? (
             <div className="file-preview-pane__media">
-              <p className="file-preview-pane__caption" title={entry.name}>
-                {entry.name} ({formatByteSize(entry.size)})
-              </p>
               {imageUrl ? (
                 <img src={imageUrl} alt={entry.name} className="file-preview-pane__image" />
               ) : null}
@@ -588,9 +586,6 @@ export default function FilePreviewPane({
             </div>
           ) : kind === 'wb4s' ? (
             <div className="file-preview-pane__media">
-              <p className="file-preview-pane__caption" title={entry.name}>
-                {entry.name} ({formatByteSize(entry.size)})
-              </p>
               {imageUrl ? (
                 <img
                   src={imageUrl}
@@ -606,28 +601,8 @@ export default function FilePreviewPane({
                     {(wb4sMeta?.textCount ?? 0).toLocaleString('ko-KR')} · 표{' '}
                     {(wb4sMeta?.tableCount ?? 0).toLocaleString('ko-KR')}
                   </p>
-                  <p className="file-preview-pane__caption">
-                    {(wb4sMeta?.pathCount ?? 0) +
-                      (wb4sMeta?.imageCount ?? 0) +
-                      (wb4sMeta?.textCount ?? 0) +
-                      (wb4sMeta?.tableCount ?? 0) ===
-                    0
-                      ? '빈 화이트보드입니다. 전체 화면으로 열어 작성하세요.'
-                      : '미리보기 이미지를 만들지 못했습니다. 전체 화면으로 열어 확인하세요.'}
-                  </p>
                 </div>
               )}
-              {imageUrl && wb4sMeta ? (
-                <p className="file-preview-pane__caption">
-                  {wb4sMeta.title}
-                  {' · '}
-                  획 {wb4sMeta.pathCount.toLocaleString('ko-KR')} · 이미지{' '}
-                  {wb4sMeta.imageCount.toLocaleString('ko-KR')} · 텍스트{' '}
-                  {wb4sMeta.textCount.toLocaleString('ko-KR')} · 표{' '}
-                  {wb4sMeta.tableCount.toLocaleString('ko-KR')}
-                  {wb4sSource === 'generated' ? ' · 미리보기 생성' : ''}
-                </p>
-              ) : null}
             </div>
           ) : kind === 'text' ? (
             <pre
