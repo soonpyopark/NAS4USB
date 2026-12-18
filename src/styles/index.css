@@ -380,7 +380,7 @@
     min-height: 100%;
     flex: 1 0 auto;
     flex-direction: column;
-    background: #f1f5f9;
+    background: #fff;
   }
 
   .file-preview-pane__folder-meta {
