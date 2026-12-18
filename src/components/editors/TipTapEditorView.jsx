@@ -32,6 +32,7 @@ import {
 import { collectClipboardImageFiles } from '../../lib/tiptap/pasteImages.js';
 import { sliceHasImageNodes, writeCopiedTiptapHtml } from '../../lib/tiptap/copyClipboardHtml.js';
 import { useSpellcheckEnabled } from '../../hooks/useSpellcheckEnabled.js';
+import { bindTiptapIosKeyboardInset } from '../../lib/tiptap/iosKeyboardInset.js';
 import { cleanupUnreferencedTiptapAssets } from '../../lib/tiptap/assetCleanup.js';
 import {
   createTiptapResolveFileUrl,
@@ -228,6 +229,10 @@ export default function TipTapEditorView({
         attributes: {
           class: 'tiptap',
           spellcheck: spellcheckEnabled ? 'true' : 'false',
+          // Soften iPad Safari AutoFill hints (system B/I/U bar cannot be removed).
+          autocomplete: 'off',
+          autocorrect: 'off',
+          autocapitalize: 'sentences',
         },
         handleKeyDown: (_view, event) => {
           if (!searchOpenRef.current) return false;
@@ -438,7 +443,19 @@ export default function TipTapEditorView({
     const dom = editor?.view?.dom;
     if (!dom) return;
     dom.setAttribute('spellcheck', spellcheckEnabled ? 'true' : 'false');
+    dom.setAttribute('autocomplete', 'off');
+    dom.setAttribute('autocorrect', 'off');
+    dom.setAttribute('autocapitalize', 'sentences');
   }, [editor, spellcheckEnabled]);
+
+  useEffect(() => {
+    if (!editor || readOnly || htmlMode) return undefined;
+    return bindTiptapIosKeyboardInset({
+      scrollEl: scrollRef.current,
+      editor,
+      enabled: true,
+    });
+  }, [editor, htmlMode, readOnly]);
 
   useEffect(() => {
     if (!editor) return;

@@ -3711,7 +3711,7 @@ export default function PdfViewerShell({
               </button>
               <button
                 type="button"
-                className="pdf-page-fab__btn"
+                className={`pdf-page-fab__btn${!chromeVisible ? ' pdf-page-fab__btn--active' : ''}`}
                 disabled={busy || scrollEdges.atBottom}
                 onClick={() => {
                   pulseFabOpaque();
@@ -3949,6 +3949,7 @@ export default function PdfViewerShell({
           color: rgba(15, 23, 42, 0.92);
         }
         .pdf-page-fab__btn--active {
+          opacity: 1;
           background: rgba(224, 242, 254, 0.95);
           color: #0369a1;
           border-color: rgba(3, 105, 161, 0.35);
@@ -3956,6 +3957,11 @@ export default function PdfViewerShell({
         .pdf-page-fab__btn:disabled {
           opacity: 0.35;
           cursor: default;
+        }
+        .pdf-page-fab__btn--active:disabled {
+          opacity: 0.35;
+          background: rgba(224, 242, 254, 0.55);
+          color: rgba(3, 105, 161, 0.55);
         }
         .pdf-page-badge {
           position: absolute;

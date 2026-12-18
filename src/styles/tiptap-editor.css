@@ -21,6 +21,12 @@
   overflow: auto;
 }
 
+/* iPad Safari keyboard + accessory: keep caret above the system strip. */
+.tiptap-editor-shell__scroll--keyboard {
+  padding-bottom: var(--tiptap-keyboard-inset, 0px);
+  scroll-padding-bottom: var(--tiptap-keyboard-inset, 0px);
+}
+
 .tiptap-editor-shell__zoom {
   min-height: 100%;
   transform-origin: top center;
