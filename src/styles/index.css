@@ -411,6 +411,7 @@
     margin: 0;
     padding: 0 0 0.5rem;
     list-style: none;
+    background: #fff;
   }
 
   .file-preview-pane__folder-item {

@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "id": "4d68b20d-a713-4f09-bc1b-adc9737a5d25",
+      "at": "2026-12-18T04:06:36.110Z",
+      "loginId": "admin",
+      "result": "success",
+      "ip": "127.0.0.1"
+    },
+    {
+      "id": "1bb3942b-c699-4f9a-b1ef-e0b2e64d2105",
+      "at": "2026-12-18T04:06:31.859Z",
+      "loginId": "admin",
+      "result": "fail",
+      "ip": "127.0.0.1"
+    }
+  ]
+}
