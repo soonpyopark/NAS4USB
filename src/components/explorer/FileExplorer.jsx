@@ -2233,7 +2233,7 @@ export default function FileExplorer({
         className={`nas-panel relative flex min-h-0 flex-1 overflow-hidden ${
           !touchUi && previewOpen && !showViewAccessDenied ? 'flex-row' : 'flex-col'
         } ${
-          !touchUi && previewOpen && !showViewAccessDenied && !fileChromeCollapsed
+          !touchUi && previewOpen && !showViewAccessDenied
             ? 'file-explorer-panel--preview'
             : ''
         } ${transfer ? 'pointer-events-none opacity-90' : ''}`}

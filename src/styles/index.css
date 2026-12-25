@@ -267,24 +267,34 @@
     padding: 0.65rem 0.75rem;
   }
 
-  .file-explorer-main,
-  .file-explorer-panel--preview {
+  html:not(.touch-ui) {
     --explorer-row-1-height: 49px;
-    --explorer-row-2-height: 40px;
+    --explorer-list-row-height: 49px;
+    --explorer-row-2-height: var(--explorer-list-row-height);
   }
 
   html:not(.touch-ui) .file-explorer-crumb-row,
-  .file-explorer-panel--preview .file-preview-pane__header {
+  html:not(.touch-ui) .file-preview-split.file-preview-overlay--open .file-preview-pane__header,
+  html:not(.touch-ui) [data-explorer-list] thead tr {
     box-sizing: border-box;
     height: var(--explorer-row-1-height);
     min-height: var(--explorer-row-1-height);
+  }
+
+  html:not(.touch-ui) .file-explorer-crumb-row,
+  html:not(.touch-ui) .file-preview-split.file-preview-overlay--open .file-preview-pane__header {
     padding-top: 0 !important;
     padding-bottom: 0 !important;
     flex-wrap: nowrap !important;
   }
 
+  html:not(.touch-ui) [data-explorer-list] tbody tr {
+    box-sizing: border-box;
+    height: var(--explorer-list-row-height);
+  }
+
   html:not(.touch-ui) .file-explorer-toolbar:not(.file-explorer-toolbar--touch),
-  .file-explorer-panel--preview .file-preview-pane__crumbs {
+  html:not(.touch-ui) .file-preview-split.file-preview-overlay--open .file-preview-pane__crumbs {
     box-sizing: border-box;
     height: var(--explorer-row-2-height);
     min-height: var(--explorer-row-2-height);
@@ -310,7 +320,7 @@
     padding-bottom: 0 !important;
   }
 
-  .file-explorer-panel--preview .file-preview-pane__crumbs {
+  html:not(.touch-ui) .file-preview-split.file-preview-overlay--open .file-preview-pane__crumbs {
     overflow: hidden;
   }
 
