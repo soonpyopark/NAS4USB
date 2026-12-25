@@ -236,8 +236,8 @@ export default function FileExplorerToolbar({
   }
 
   return (
-    <div className="flex flex-nowrap items-center gap-1 border-b border-nas-border px-4 py-2 [&_.nas-btn-ghost]:shrink-0 [&_.nas-btn-ghost]:whitespace-nowrap">
-      <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-1 overflow-x-auto">
+    <div className="file-explorer-toolbar flex flex-wrap items-start gap-1 border-b border-nas-border px-4 py-2 [&_.nas-btn-ghost]:shrink-0 [&_.nas-btn-ghost]:whitespace-nowrap">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
         <button type="button" className="nas-btn-ghost" onClick={onNavigateUp} title="상위 폴더">
           상위
         </button>
@@ -299,7 +299,7 @@ export default function FileExplorerToolbar({
         <button
           type="button"
           data-menu-trigger="more"
-          className={`nas-btn-ghost file-explorer-toolbar__more${moreMenu ? ' is-open' : ''}`}
+          className={`nas-btn-ghost file-explorer-toolbar__more ml-auto${moreMenu ? ' is-open' : ''}`}
           title="더보기"
           aria-label="더보기"
           aria-haspopup="menu"

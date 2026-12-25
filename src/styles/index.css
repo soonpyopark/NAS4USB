@@ -172,6 +172,15 @@
     transform: translateX(0);
   }
 
+  .file-explorer-main {
+    display: flex;
+    min-height: 0;
+    min-width: 0;
+    flex: 1;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
   .file-explorer-split {
     display: flex;
     min-height: 0;
@@ -204,7 +213,9 @@
     z-index: 2;
     display: none;
     flex: 0 0 auto;
+    align-self: stretch;
     min-width: 0;
+    min-height: 0;
     overflow: hidden;
     pointer-events: auto;
   }
@@ -231,6 +242,7 @@
     width: 5px;
     margin: 0 -2px;
     flex: 0 0 5px;
+    align-self: stretch;
     cursor: col-resize;
     touch-action: none;
     background: transparent;
@@ -253,6 +265,52 @@
     gap: 0.5rem;
     border-bottom: 1px solid #e2e8f0;
     padding: 0.65rem 0.75rem;
+  }
+
+  .file-explorer-panel--preview {
+    --explorer-row-1-height: 49px;
+    --explorer-row-2-height: 40px;
+  }
+
+  .file-explorer-panel--preview .file-explorer-crumb-row,
+  .file-explorer-panel--preview .file-preview-pane__header {
+    box-sizing: border-box;
+    height: var(--explorer-row-1-height);
+    min-height: var(--explorer-row-1-height);
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    flex-wrap: nowrap !important;
+  }
+
+  .file-explorer-panel--preview .file-explorer-toolbar,
+  .file-explorer-panel--preview .file-preview-pane__crumbs {
+    box-sizing: border-box;
+    height: var(--explorer-row-2-height);
+    min-height: var(--explorer-row-2-height);
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+  }
+
+  .file-explorer-panel--preview .file-explorer-toolbar {
+    overflow: hidden;
+  }
+
+  .file-explorer-panel--preview .file-explorer-toolbar > div {
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  .file-explorer-panel--preview .file-explorer-toolbar .nas-btn-ghost {
+    height: 32px;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+  }
+
+  .file-explorer-panel--preview .file-preview-pane__crumbs {
+    overflow: hidden;
   }
 
   .file-preview-pane__title {

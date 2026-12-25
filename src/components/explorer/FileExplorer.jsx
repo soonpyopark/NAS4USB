@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Breadcrumb from './Breadcrumb.jsx';
 import ContextMenu from './ContextMenu.jsx';
 import FileExplorerToolbar from './FileExplorerToolbar.jsx';
@@ -370,6 +370,11 @@ export default function FileExplorer({
   const [previewPaneWidth, setPreviewPaneWidth] = useState(readPreviewPaneWidth);
   const [previewResizing, setPreviewResizing] = useState(false);
   const previewSplitRef = useRef(/** @type {HTMLDivElement | null} */ (null));
+  const [previewSplitNode, setPreviewSplitNode] = useState(/** @type {HTMLDivElement | null} */ (null));
+  const bindPreviewSplit = useCallback((node) => {
+    previewSplitRef.current = node;
+    setPreviewSplitNode((current) => (current === node ? current : node));
+  }, []);
   const [chromeCollapsed, setChromeCollapsed] = useState(readFileChromeCollapsed);
   const touchUi = useTouchUi();
   const externalFolders = useExternalFolders();
@@ -669,22 +674,36 @@ export default function FileExplorer({
   }, [previewResizing]);
 
   useEffect(() => {
-    const split = previewSplitRef.current;
-    if (!split || typeof ResizeObserver === 'undefined') return undefined;
+    if (!previewSplitNode || typeof ResizeObserver === 'undefined') return undefined;
     const observer = new ResizeObserver(() => {
-      const width = split.getBoundingClientRect().width;
+      const width = previewSplitNode.getBoundingClientRect().width;
+      if (width <= 0) return;
       setPreviewPaneWidth((current) => clampPreviewPaneWidth(current, width));
     });
-    observer.observe(split);
+    observer.observe(previewSplitNode);
     return () => observer.disconnect();
-  }, [previewOpen, touchUi]);
+  }, [previewSplitNode, previewOpen, touchUi]);
 
-  useEffect(() => {
-    if (!previewOpen || touchUi) return;
-    const split = previewSplitRef.current;
-    const containerWidth = split?.getBoundingClientRect().width || 0;
-    setPreviewPaneWidth(clampPreviewPaneWidth(PREVIEW_PANE_DEFAULT_WIDTH, containerWidth));
-  }, [previewOpen, touchUi]);
+  useLayoutEffect(() => {
+    if (!previewOpen || touchUi || !previewSplitNode) return undefined;
+    let applied = false;
+    const applyDefaultWidth = () => {
+      if (applied) return;
+      const containerWidth = previewSplitNode.getBoundingClientRect().width;
+      if (containerWidth <= 0) return;
+      applied = true;
+      setPreviewPaneWidth(clampPreviewPaneWidth(PREVIEW_PANE_DEFAULT_WIDTH, containerWidth));
+    };
+    applyDefaultWidth();
+    if (applied) return undefined;
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(applyDefaultWidth);
+    observer?.observe(previewSplitNode);
+    const frame = requestAnimationFrame(applyDefaultWidth);
+    return () => {
+      observer?.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [previewOpen, touchUi, previewSplitNode]);
 
   const persistOrder = async (next, kindHint) => {
     if (isInFavoritesView) {
@@ -2210,14 +2229,20 @@ export default function FileExplorer({
       <TransferStatusBanner transfer={transfer} />
 
       <div
-        className={`nas-panel relative flex min-h-0 flex-1 flex-col overflow-hidden ${
-          transfer ? 'pointer-events-none opacity-90' : ''
-        }`}
+        ref={bindPreviewSplit}
+        className={`nas-panel relative flex min-h-0 flex-1 overflow-hidden ${
+          !touchUi && previewOpen && !showViewAccessDenied ? 'flex-row' : 'flex-col'
+        } ${
+          !touchUi && previewOpen && !showViewAccessDenied && !fileChromeCollapsed
+            ? 'file-explorer-panel--preview'
+            : ''
+        } ${transfer ? 'pointer-events-none opacity-90' : ''}`}
       >
+        <div className="file-explorer-main">
         {!fileChromeCollapsed ? (
           <>
             <div
-              className={`flex flex-wrap items-center border-b border-nas-border ${
+              className={`file-explorer-crumb-row flex flex-wrap items-center border-b border-nas-border ${
                 compactMode
                   ? 'gap-x-2 gap-y-1.5 px-3 py-1.5'
                   : 'gap-x-3 gap-y-2 px-4 py-3'
@@ -2358,7 +2383,6 @@ export default function FileExplorer({
         <ViewAccessDeniedPanel isLoggedIn={isAdminLoggedIn} onLogin={() => openLogin()} />
       ) : (
         <div
-          ref={previewSplitRef}
           className={`file-explorer-split${previewOpen && !touchUi ? ' file-explorer-split--preview' : ''}`}
         >
         <FileList
@@ -2468,7 +2492,10 @@ export default function FileExplorer({
           lockFixedOrder={!isInFavoritesView}
           hideMetaColumns={!touchUi && previewOpen}
         />
-        {!touchUi && previewOpen ? (
+        </div>
+      )}
+        </div>
+        {!showViewAccessDenied && !touchUi && previewOpen ? (
           <div
             className={`file-preview-resize-handle${previewResizing ? ' file-preview-resize-handle--active' : ''}`}
             role="separator"
@@ -2481,6 +2508,7 @@ export default function FileExplorer({
             }}
           />
         ) : null}
+        {!showViewAccessDenied ? (
         <FilePreviewPane
           entry={previewEntry}
           open={previewOpen}
@@ -2509,8 +2537,7 @@ export default function FileExplorer({
           fileCollapsedMap={fileCollapsedMap}
           onToggleCollapse={handleToggleCollapseFor}
         />
-        </div>
-      )}
+        ) : null}
       </div>
       {contextMenu && contextItems.length > 0 && (
         <ContextMenu
