@@ -193,7 +193,9 @@ async function resolveBinImage(zip, ref, cache) {
           ? 'image/gif'
           : ext === 'webp'
             ? 'image/webp'
-            : 'application/octet-stream';
+            : ext === 'bmp'
+              ? 'image/bmp'
+              : 'application/octet-stream';
 
   const base64 = await zip.file(match).async('base64');
   const url = `data:${mime};base64,${base64}`;

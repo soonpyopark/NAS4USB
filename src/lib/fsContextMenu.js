@@ -3,6 +3,41 @@ import { isHtmlExtension, isImageExtension, isPdfExtension } from './media/media
 import { isTrashPath } from './trashPaths.js';
 import { isExternalContentPath, isExternalMountRoot } from './externalFoldersUi.js';
 import { isExternalFolderContainerPath } from '../../shared/externalFolders.js';
+import { getParentPath } from './fsPaths.js';
+
+const MENU_SHORTCUT = {
+  copy: 'Ctrl+C',
+  cut: 'Ctrl+X',
+  paste: 'Ctrl+V',
+  rename: 'F2',
+  delete: 'Delete',
+  permanentDelete: 'Shift+Delete',
+  refresh: 'F5',
+};
+
+/**
+ * @param {Array<{ type?: string } | null | undefined>} items
+ */
+function withMenuSeparators(items) {
+  const next = [];
+  for (const item of items) {
+    if (!item) continue;
+    if (item.type === 'separator') {
+      if (!next.length || next[next.length - 1].type === 'separator') continue;
+    }
+    next.push(item);
+  }
+  if (next[next.length - 1]?.type === 'separator') next.pop();
+  return next;
+}
+
+/**
+ * @param {{ relativePath?: string, isDirectory?: boolean } | null | undefined} entry
+ */
+function pasteTargetPath(entry) {
+  if (!entry?.relativePath) return null;
+  return entry.isDirectory ? entry.relativePath : getParentPath(entry.relativePath);
+}
 
 /**
  * @param {{ relativePath?: string, isDirectory?: boolean, extension?: string } | null | undefined} entry
@@ -115,32 +150,35 @@ export function buildEntryContextMenuItems({
       return [];
     }
 
-    return [
+    return withMenuSeparators([
       {
         id: 'restore',
         label: '복원',
         disabled: targetCount === 0,
         onClick: () => onRestore?.(),
       },
+      { id: 'trash-delete-sep', type: 'separator', label: '' },
       {
         id: 'permanent-delete',
         label: '삭제(영구)',
+        shortcut: MENU_SHORTCUT.permanentDelete,
         danger: true,
         disabled: targetCount === 0,
         onClick: () => onPermanentDelete?.(),
       },
+      { id: 'trash-properties-sep', type: 'separator', label: '' },
       {
         id: 'properties',
         label: '속성',
         disabled: targetCount !== 1,
         onClick: onProperties,
       },
-    ];
+    ]);
   }
 
   if (!canWrite) {
     if (entry?.isDirectory) {
-      return [
+      return withMenuSeparators([
         {
           id: 'open',
           label: '폴더 열기',
@@ -153,16 +191,17 @@ export function buildEntryContextMenuItems({
           disabled: !entry || !onOpenSystem,
           onClick: () => entry && onOpenSystem?.(entry),
         },
+        { id: 'readonly-folder-sep', type: 'separator', label: '' },
         {
           id: 'properties',
           label: '속성',
           disabled: targetCount !== 1,
           onClick: onProperties,
         },
-      ];
+      ]);
     }
 
-    return [
+    return withMenuSeparators([
       ...containingFolderItems,
       {
         id: 'open',
@@ -176,64 +215,66 @@ export function buildEntryContextMenuItems({
         disabled: !entry || entry.isDirectory || !onOpenSystem,
         onClick: () => entry && onOpenSystem?.(entry),
       },
-      {
-        id: 'download',
-        label: '다운로드',
-        disabled: !onDownload || !canDownload,
-        onClick: () => onDownload?.(),
-      },
-      {
-        id: 'export-html',
-        label: 'HTML로 내보내기',
-        disabled: !onExportHtml || !canExportHtml,
-        onClick: () => onExportHtml?.(),
-      },
-      ...(canExportMarkdown
-        ? [
-            {
-              id: 'export-markdown',
-              label: 'Markdown으로 내보내기',
-              disabled: !onExportMarkdown,
-              onClick: () => onExportMarkdown?.(),
-            },
-          ]
-        : []),
-      ...(canExportHwpx
-        ? [
-            {
-              id: 'export-hwpx',
-              label: 'HWPX로 내보내기',
-              disabled: !onExportHwpx,
-              onClick: () => onExportHwpx?.(),
-            },
-          ]
-        : []),
+      { id: 'readonly-file-sep', type: 'separator', label: '' },
+      onDownload && canDownload
+        ? {
+            id: 'download',
+            label: '다운로드',
+            onClick: () => onDownload?.(),
+          }
+        : null,
+      onExportHtml && canExportHtml
+        ? {
+            id: 'export-html',
+            label: 'HTML로 내보내기',
+            onClick: () => onExportHtml?.(),
+          }
+        : null,
+      canExportMarkdown && onExportMarkdown
+        ? {
+            id: 'export-markdown',
+            label: 'Markdown으로 내보내기',
+            onClick: () => onExportMarkdown?.(),
+          }
+        : null,
+      canExportHwpx && onExportHwpx
+        ? {
+            id: 'export-hwpx',
+            label: 'HWPX로 내보내기',
+            onClick: () => onExportHwpx?.(),
+          }
+        : null,
+      { id: 'readonly-properties-sep', type: 'separator', label: '' },
       {
         id: 'properties',
         label: '속성',
         disabled: targetCount !== 1,
         onClick: onProperties,
       },
-    ];
+    ]);
   }
 
-  const pasteTarget = entry?.isDirectory ? entry.relativePath : null;
+  const pasteTarget = pasteTargetPath(entry);
   const externalMountRoot = entry ? isExternalMountRoot(entry.relativePath) : false;
   const externalContainer = entry ? isExternalFolderContainerPath(entry.relativePath) : false;
   const externalContent = entry ? isExternalContentPath(entry.relativePath) : false;
   const sharedItems = [
-    { id: 'copy', label: '복사', disabled: targetCount === 0 || externalMountRoot, onClick: onCopy },
-    { id: 'cut', label: '잘라내기', disabled: targetCount === 0 || externalMountRoot, onClick: onCut },
+    { id: 'edit-sep', type: 'separator', label: '' },
+    { id: 'copy', label: '복사', shortcut: MENU_SHORTCUT.copy, disabled: targetCount === 0 || externalMountRoot, onClick: onCopy },
+    { id: 'cut', label: '잘라내기', shortcut: MENU_SHORTCUT.cut, disabled: targetCount === 0 || externalMountRoot, onClick: onCut },
     { id: 'move', label: '이동', disabled: targetCount === 0 || externalMountRoot, onClick: onMove },
     {
       id: 'paste',
       label: '붙여넣기',
+      shortcut: MENU_SHORTCUT.paste,
       disabled: !hasClipboard || !pasteTarget || externalContainer,
       onClick: () => pasteTarget && onPaste(pasteTarget),
     },
+    { id: 'name-sep', type: 'separator', label: '' },
     {
       id: 'rename',
       label: '이름 변경',
+      shortcut: MENU_SHORTCUT.rename,
       disabled: targetCount !== 1 || externalMountRoot,
       onClick: onRename,
     },
@@ -243,6 +284,7 @@ export function buildEntryContextMenuItems({
       disabled: targetCount !== 1 || externalMountRoot,
       onClick: onDuplicate,
     },
+    { id: 'delete-sep', type: 'separator', label: '' },
     // External container/mounts: disconnect in settings only. External contents: permanent delete only.
     ...(externalMountRoot
       ? []
@@ -251,6 +293,7 @@ export function buildEntryContextMenuItems({
             {
               id: 'permanent-delete',
               label: '삭제(영구)',
+              shortcut: MENU_SHORTCUT.permanentDelete,
               danger: true,
               disabled: targetCount === 0,
               onClick: () => onPermanentDelete?.(),
@@ -260,18 +303,22 @@ export function buildEntryContextMenuItems({
             {
               id: 'delete',
               label: '삭제(휴지통)',
+              shortcut: MENU_SHORTCUT.delete,
               danger: true,
               disabled: targetCount === 0,
               onClick: onDelete,
             },
+            { id: 'permanent-sep', type: 'separator', label: '' },
             {
               id: 'permanent-delete',
               label: '삭제(영구)',
+              shortcut: MENU_SHORTCUT.permanentDelete,
               danger: true,
               disabled: targetCount === 0,
               onClick: () => onPermanentDelete?.(),
             },
           ]),
+    { id: 'properties-sep', type: 'separator', label: '' },
     ...(onToggleFavorite && isAdminLoggedIn
       ? [
           {
@@ -303,7 +350,7 @@ export function buildEntryContextMenuItems({
   ];
 
   if (entry?.isDirectory) {
-    return [
+    return withMenuSeparators([
       {
         id: 'open',
         label: '폴더 열기',
@@ -316,23 +363,26 @@ export function buildEntryContextMenuItems({
         disabled: !entry || !onOpenSystem || externalContainer,
         onClick: () => entry && onOpenSystem?.(entry),
       },
-      {
-        id: 'upload',
-        label: '업로드',
-        disabled: !entry || !onUpload || externalContainer,
-        onClick: () => entry && onUpload?.(entry.relativePath),
-      },
-      {
-        id: 'download',
-        label: '다운로드',
-        disabled: !onDownload || !canDownload || externalContainer,
-        onClick: () => onDownload?.(),
-      },
+      !externalContainer && onUpload
+        ? {
+            id: 'upload',
+            label: '업로드',
+            disabled: !entry,
+            onClick: () => entry && onUpload?.(entry.relativePath),
+          }
+        : null,
+      onDownload && canDownload && !externalContainer
+        ? {
+            id: 'download',
+            label: '다운로드',
+            onClick: () => onDownload?.(),
+          }
+        : null,
       ...sharedItems,
-    ];
+    ]);
   }
 
-  return [
+  return withMenuSeparators([
     ...containingFolderItems,
     {
       id: 'open',
@@ -346,46 +396,44 @@ export function buildEntryContextMenuItems({
       disabled: !entry || entry.isDirectory || !onOpenSystem,
       onClick: () => entry && onOpenSystem?.(entry),
     },
-    {
-      id: 'download',
-      label: '다운로드',
-      disabled: !onDownload || !canDownload,
-      onClick: () => onDownload?.(),
-    },
-    {
-      id: 'export-html',
-      label: 'HTML로 내보내기',
-      disabled: !onExportHtml || !canExportHtml,
-      onClick: () => onExportHtml?.(),
-    },
-    ...(canExportMarkdown
-      ? [
-          {
-            id: 'export-markdown',
-            label: 'Markdown으로 내보내기',
-            disabled: !onExportMarkdown,
-            onClick: () => onExportMarkdown?.(),
-          },
-        ]
-      : []),
-    ...(canExportHwpx
-      ? [
-          {
-            id: 'export-hwpx',
-            label: 'HWPX로 내보내기',
-            disabled: !onExportHwpx,
-            onClick: () => onExportHwpx?.(),
-          },
-        ]
-      : []),
-    {
-      id: 'set-password',
-      label: passwordActionLabel,
-      disabled: !onSetPassword || !canSetPassword || !canWrite,
-      onClick: () => onSetPassword?.(),
-    },
+    { id: 'file-export-sep', type: 'separator', label: '' },
+    onDownload && canDownload
+      ? {
+          id: 'download',
+          label: '다운로드',
+          onClick: () => onDownload?.(),
+        }
+      : null,
+    onExportHtml && canExportHtml
+      ? {
+          id: 'export-html',
+          label: 'HTML로 내보내기',
+          onClick: () => onExportHtml?.(),
+        }
+      : null,
+    canExportMarkdown && onExportMarkdown
+      ? {
+          id: 'export-markdown',
+          label: 'Markdown으로 내보내기',
+          onClick: () => onExportMarkdown?.(),
+        }
+      : null,
+    canExportHwpx && onExportHwpx
+      ? {
+          id: 'export-hwpx',
+          label: 'HWPX로 내보내기',
+          onClick: () => onExportHwpx?.(),
+        }
+      : null,
+    onSetPassword && canSetPassword
+      ? {
+          id: 'set-password',
+          label: passwordActionLabel,
+          onClick: () => onSetPassword?.(),
+        }
+      : null,
     ...sharedItems,
-  ];
+  ]);
 }
 
 /**
@@ -419,14 +467,14 @@ export function buildBackgroundContextMenuItems({
   canWrite = true,
 }) {
   if (isInFavoritesView) {
-    return [{ id: 'refresh', label: '새로고침', onClick: onRefresh }];
+    return [{ id: 'refresh', label: '새로고침', shortcut: MENU_SHORTCUT.refresh, onClick: onRefresh }];
   }
 
   const showTrashMenu = isTrashPath(targetPath);
 
   if (showTrashMenu) {
     if (!canWrite) {
-      return [{ id: 'refresh', label: '새로고침', onClick: onRefresh }];
+      return [{ id: 'refresh', label: '새로고침', shortcut: MENU_SHORTCUT.refresh, onClick: onRefresh }];
     }
     return [
       {
@@ -435,12 +483,12 @@ export function buildBackgroundContextMenuItems({
         danger: true,
         onClick: () => onEmptyTrash?.(),
       },
-      { id: 'refresh', label: '새로고침', onClick: onRefresh },
+      { id: 'refresh', label: '새로고침', shortcut: MENU_SHORTCUT.refresh, onClick: onRefresh },
     ];
   }
 
   if (!canWrite) {
-    return [{ id: 'refresh', label: '새로고침', onClick: onRefresh }];
+    return [{ id: 'refresh', label: '새로고침', shortcut: MENU_SHORTCUT.refresh, onClick: onRefresh }];
   }
 
   return [
@@ -450,9 +498,10 @@ export function buildBackgroundContextMenuItems({
     {
       id: 'paste',
       label: '붙여넣기',
+      shortcut: MENU_SHORTCUT.paste,
       disabled: !hasClipboard,
       onClick: () => onPaste(targetPath),
     },
-    { id: 'refresh', label: '새로고침', onClick: onRefresh },
+    { id: 'refresh', label: '새로고침', shortcut: MENU_SHORTCUT.refresh, onClick: onRefresh },
   ];
 }

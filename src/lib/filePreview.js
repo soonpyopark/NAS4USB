@@ -9,11 +9,9 @@ import {
   isVideoExtension,
 } from './media/mediaTypes.js';
 
-/** @typedef {'folder' | 'image' | 'text' | 'markdown' | 'html' | 'tiptap' | 'comic' | 'pdf' | 'wb4s'} FilePreviewKind */
+/** @typedef {'folder' | 'image' | 'text' | 'markdown' | 'html' | 'hwpx' | 'spreadsheet' | 'tiptap' | 'comic' | 'pdf' | 'wb4s' | 'video' | 'audio'} FilePreviewKind */
 
 /**
- * Video/audio play in the dedicated player, not the explorer preview pane.
- *
  * @param {{ isDirectory?: boolean, name?: string, relativePath?: string, extension?: string } | null | undefined} entry
  */
 export function isAudioOrVideoEntry(entry) {
@@ -74,11 +72,14 @@ export function contextMenuClientPoint(event) {
 export function getFilePreviewKind(entry) {
   if (!entry) return null;
   if (entry.isDirectory) return 'folder';
-  if (isAudioOrVideoEntry(entry)) return null;
   const ext = String(entryExtensionOf(entry) || '').toLowerCase();
+  if (isVideoExtension(ext)) return 'video';
+  if (isAudioExtension(ext)) return 'audio';
   if (isImageExtension(ext)) return 'image';
   if (ext === 'txt' || ext === 'sql') return 'text';
   if (ext === 'md') return 'markdown';
+  if (ext === 'hwpx') return 'hwpx';
+  if (ext === 'xlsx' || ext === 'xls') return 'spreadsheet';
   if (isHtmlExtension(ext)) return 'html';
   if (ext === 'tiptap' || isTiptapDocumentRelativePath(entry.relativePath || entry.name)) {
     return 'tiptap';

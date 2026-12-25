@@ -9,7 +9,6 @@ import { renderMarkdown } from '../../lib/text/markdown.js';
 import {
   contextMenuClientPoint,
   getFilePreviewKind,
-  isAudioOrVideoEntry,
   selectedTextInPreview,
 } from '../../lib/filePreview.js';
 import { copyTextToClipboard } from '../../lib/shareLink.js';
@@ -30,6 +29,10 @@ import { labelForExternalMountPath } from '../../../shared/externalFolders.js';
 import { resolveComicFirstPage } from '../../lib/comicReader/firstPage.js';
 import { resolvePdfFirstPage } from '../../lib/pdf/firstPage.js';
 import { resolveWb4sPreview } from '../../lib/wb4s/previewWb4s.js';
+import { resolveVideoFirstFrame } from '../../lib/media/videoFirstFrame.js';
+import PreviewAudioPlayer from './PreviewAudioPlayer.jsx';
+import PreviewSpreadsheet from './PreviewSpreadsheet.jsx';
+import { sanitizePreviewHtml } from '../../lib/previewHtml.js';
 import FileIcon from './FileIcon.jsx';
 import RenamableFileTitle from '../common/RenamableFileTitle.jsx';
 import HtmlPreviewFrame from '../editors/HtmlPreviewFrame.jsx';
@@ -147,6 +150,9 @@ export default function FilePreviewPane({
   const [wb4sSource, setWb4sSource] = useState(
     /** @type {'stored' | 'generated' | 'meta' | ''} */ (''),
   );
+  const [spreadsheetSheets, setSpreadsheetSheets] = useState(
+    /** @type {import('@fortune-sheet/core').Sheet[]} */ ([]),
+  );
   const [folderEntries, setFolderEntries] = useState(
     /** @type {import('../../types/nas4usb.d.ts').FsEntry[]} */ ([]),
   );
@@ -186,6 +192,7 @@ export default function FilePreviewPane({
     setTiptapResolveFileUrl(null);
     setWb4sMeta(null);
     setWb4sSource('');
+    setSpreadsheetSheets([]);
     tiptapEditorRef.current = null;
 
     if (!open || !entry || !kind || kind === 'folder' || !canView || locked) {
@@ -209,6 +216,18 @@ export default function FilePreviewPane({
           } else if (!cancelled) {
             setImageUrl(buildMediaStreamUrl(entry.relativePath));
           }
+        } else if (kind === 'hwpx') {
+          const { parseHwpxBase64 } = await import('../../lib/hwpx/hwpxIO.js');
+          const plain = await readWorkspacePlainBase64(entry.relativePath);
+          const parsed = await parseHwpxBase64(plain);
+          if (!cancelled) setHtml(sanitizePreviewHtml(parsed.html) || '<p>(빈 문서)</p>');
+        } else if (kind === 'spreadsheet') {
+          const { getSpreadsheetKind, parseSpreadsheetBase64 } = await import('../../lib/xlsx/xlsxIO.js');
+          const plain = await readWorkspacePlainBase64(entry.relativePath);
+          const parsed = await parseSpreadsheetBase64(plain, {
+            kind: getSpreadsheetKind(entry.name || entry.relativePath),
+          });
+          if (!cancelled) setSpreadsheetSheets(parsed.sheets);
         } else if (kind === 'text' || kind === 'markdown' || kind === 'html') {
           const plain = await readWorkspacePlainBase64(entry.relativePath);
           let next = decodeTextBase64(plain);
@@ -278,6 +297,10 @@ export default function FilePreviewPane({
             setWb4sMeta(preview.meta);
             setWb4sSource(preview.source);
           }
+        } else if (kind === 'video') {
+          const first = await resolveVideoFirstFrame(entry.relativePath);
+          revoke = first.revoke;
+          if (!cancelled) setImageUrl(first.url);
         }
         if (!cancelled) setLoading(false);
       } catch (err) {
@@ -334,7 +357,7 @@ export default function FilePreviewPane({
 
   useEffect(() => {
     if (!open || loading) return;
-    if (kind === 'markdown') {
+    if (kind === 'markdown' || kind === 'hwpx') {
       const root = markdownHighlightRef.current;
       if (root) highlightTextInElement(root, highlightQuery);
       return;
@@ -472,15 +495,22 @@ export default function FilePreviewPane({
               <p className="file-preview-pane__empty">{folderError}</p>
             ) : (
               <div className="file-preview-pane__folder">
-                <p className="file-preview-pane__folder-meta">
-                  {`폴더 ${folderCounts.folders.toLocaleString('ko-KR')}개 · 파일 ${folderCounts.files.toLocaleString('ko-KR')}개`}
-                </p>
                 {folderEntries.length === 0 ? (
-                  <p className="file-preview-pane__empty">폴더가 비어 있습니다.</p>
+                  <>
+                    <p className="file-preview-pane__folder-meta">
+                      {`폴더 ${folderCounts.folders.toLocaleString('ko-KR')}개 · 파일 ${folderCounts.files.toLocaleString('ko-KR')}개`}
+                    </p>
+                    <p className="file-preview-pane__empty">폴더가 비어 있습니다.</p>
+                  </>
                 ) : (
                   <>
-                    <div className="file-preview-pane__folder-head" aria-hidden="true">
-                      <span className="file-preview-pane__folder-name">이름</span>
+                    <div className="file-preview-pane__folder-head">
+                      <span
+                        className="file-preview-pane__folder-name"
+                        title={`이름(폴더 ${folderCounts.folders.toLocaleString('ko-KR')}개 · 파일 ${folderCounts.files.toLocaleString('ko-KR')}개)`}
+                      >
+                        {`이름(폴더 ${folderCounts.folders.toLocaleString('ko-KR')}개 · 파일 ${folderCounts.files.toLocaleString('ko-KR')}개)`}
+                      </span>
                       <span className="file-preview-pane__folder-date">수정한 날짜</span>
                       <span className="file-preview-pane__folder-size">크기</span>
                     </div>
@@ -498,16 +528,12 @@ export default function FilePreviewPane({
                               className="file-preview-pane__folder-item"
                               role="button"
                               tabIndex={0}
-                              onClick={() => {
-                                if (isAudioOrVideoEntry(child)) onOpenFull?.(child);
-                                else onPreview?.(child);
-                              }}
+                              onClick={() => onPreview?.(child)}
                               onDoubleClick={() => onOpenFull?.(child)}
                               onKeyDown={(event) => {
                                 if (event.key !== 'Enter' && event.key !== ' ') return;
                                 event.preventDefault();
-                                if (isAudioOrVideoEntry(child)) onOpenFull?.(child);
-                                else onPreview?.(child);
+                                onPreview?.(child);
                               }}
                             >
                               <span
@@ -574,7 +600,7 @@ export default function FilePreviewPane({
             <p className="file-preview-pane__empty">불러오는 중…</p>
           ) : error ? (
             <p className="file-preview-pane__empty">{error}</p>
-          ) : kind === 'image' || kind === 'comic' || kind === 'pdf' ? (
+          ) : kind === 'image' || kind === 'comic' || kind === 'pdf' || kind === 'video' ? (
             <div className="file-preview-pane__media">
               {imageUrl ? (
                 <img src={imageUrl} alt={entry.name} className="file-preview-pane__image" />
@@ -582,7 +608,16 @@ export default function FilePreviewPane({
               {(kind === 'comic' || kind === 'pdf') && pageCount > 0 ? (
                 <p className="file-preview-pane__caption">첫 페이지 · 모두 {pageCount}페이지</p>
               ) : null}
+              {kind === 'video' && imageUrl ? (
+                <p className="file-preview-pane__caption">첫 화면</p>
+              ) : null}
             </div>
+          ) : kind === 'audio' ? (
+            <PreviewAudioPlayer
+              key={entry.relativePath}
+              src={buildMediaStreamUrl(entry.relativePath)}
+              name={entry.name}
+            />
           ) : kind === 'wb4s' ? (
             <div className="file-preview-pane__media">
               {imageUrl ? (
@@ -627,6 +662,14 @@ export default function FilePreviewPane({
               className="markdown-preview file-preview-pane__rich"
               dangerouslySetInnerHTML={{ __html: html || '<p>(빈 문서)</p>' }}
             />
+          ) : kind === 'hwpx' ? (
+            <div
+              ref={markdownHighlightRef}
+              className="markdown-preview file-preview-pane__rich file-preview-pane__hwpx"
+              dangerouslySetInnerHTML={{ __html: html || '<p>(빈 문서)</p>' }}
+            />
+          ) : kind === 'spreadsheet' ? (
+            <PreviewSpreadsheet key={entry.relativePath} sheets={spreadsheetSheets} />
           ) : kind === 'tiptap' && tiptapContent && tiptapResolveFileUrl ? (
             <Suspense
               fallback={<p className="file-preview-pane__empty">문서 준비 중…</p>}

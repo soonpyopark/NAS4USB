@@ -6,7 +6,7 @@ import FileList from './FileList.jsx';
 import { FILE_STATUS_SLOT_WIDTH } from './FileEntryStatusBadges.jsx';
 import FilePreviewPane from './FilePreviewPane.jsx';
 import { detectTouchUi, useTouchUi } from '../../hooks/useTouchUi.js';
-import { canPreviewEntry, isAudioOrVideoEntry } from '../../lib/filePreview.js';
+import { canPreviewEntry } from '../../lib/filePreview.js';
 import { withHighlightQuery } from '../../lib/searchHighlight.js';
 import { withSearchOpenTarget } from '../../../shared/docSearchLocation.js';
 import FilePropertiesDialog from './FilePropertiesDialog.jsx';
@@ -376,6 +376,8 @@ export default function FileExplorer({
     setPreviewSplitNode((current) => (current === node ? current : node));
   }, []);
   const [chromeCollapsed, setChromeCollapsed] = useState(readFileChromeCollapsed);
+  const crumbRowRef = useRef(/** @type {HTMLDivElement | null} */ (null));
+  const [crumbCountHidden, setCrumbCountHidden] = useState(false);
   const touchUi = useTouchUi();
   const externalFolders = useExternalFolders();
   const canToggleChrome = !compactMode && typeof onToggleSidebar === 'function';
@@ -621,7 +623,6 @@ export default function FileExplorer({
 
   const openPreviewFor = (entry, { fromList = false, force = false } = {}) => {
     if (!entry || !previewEnabled) return;
-    if (isAudioOrVideoEntry(entry)) return;
     if (touchUi && entry.isDirectory) {
       onNavigate(entry.relativePath);
       return;
@@ -704,6 +705,42 @@ export default function FileExplorer({
       cancelAnimationFrame(frame);
     };
   }, [previewOpen, touchUi, previewSplitNode]);
+
+  useLayoutEffect(() => {
+    if (touchUi || fileChromeCollapsed) {
+      setCrumbCountHidden(false);
+      return undefined;
+    }
+    const row = crumbRowRef.current;
+    if (!row) return undefined;
+    const fit = () => {
+      const count = row.querySelector('.file-explorer-crumb-count');
+      if (!(count instanceof HTMLElement)) {
+        setCrumbCountHidden(false);
+        return;
+      }
+      count.classList.remove('is-collapsed');
+      const hidden = row.scrollWidth > row.clientWidth + 1;
+      count.classList.toggle('is-collapsed', hidden);
+      setCrumbCountHidden((current) => (current === hidden ? current : hidden));
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [
+    touchUi,
+    fileChromeCollapsed,
+    folderCounts.folders,
+    folderCounts.files,
+    visibleEntries.length,
+    searchQuery,
+    starOnly,
+    loading,
+    showViewAccessDenied,
+    previewOpen,
+    previewPaneWidth,
+  ]);
 
   const persistOrder = async (next, kindHint) => {
     if (isInFavoritesView) {
@@ -1820,10 +1857,6 @@ export default function FileExplorer({
       toggleSelection(entry.relativePath);
     } else {
       selectOnly(entry.relativePath);
-      if (isAudioOrVideoEntry(entry)) {
-        if (touchUi) void handleOpen(entry);
-        return;
-      }
       if (touchUi || previewOpen) {
         openPreviewFor(entry, { fromList: true });
       }
@@ -1845,7 +1878,7 @@ export default function FileExplorer({
       selectOnly(entry.relativePath);
       setLastSelectedPath(entry.relativePath);
     }
-    if (entry && previewOpen && !isAudioOrVideoEntry(entry)) {
+    if (entry && previewOpen) {
       openPreviewFor(entry, { fromList: true });
     }
 
@@ -1861,83 +1894,86 @@ export default function FileExplorer({
   const contextTargetPath = contextMenu?.targetPath ?? currentPath;
   const contextTargets = contextTarget ? getTargetEntries(contextTarget) : [];
 
-  const contextItems = contextTarget
-    ? buildEntryContextMenuItems({
-        entry: contextTarget,
-        targetCount: contextTargets.length,
-        isInTrashView,
-        isInFavoritesView,
-        hasClipboard,
-        onOpen: handleOpen,
-        onOpenContainingFolder:
-          contextTarget && !contextTarget.isDirectory
-            ? (entry) => onNavigate(getParentPath(entry.relativePath))
-            : undefined,
-        onOpenSystem: (entry) => openInSystem(entry.relativePath),
-        onUpload: contextTarget?.isDirectory ? triggerUpload : undefined,
-        onCopy: () => handleCopy(contextTarget),
-        onCut: () => handleCut(contextTarget),
-        onMove: () => handleMove(contextTarget),
-        onPaste: handlePaste,
-        onRename: () => handleRename(contextTarget),
-        onDuplicate: () => handleDuplicate(contextTarget),
-        onDelete: () => handleDelete(contextTarget),
-        onRestore: () => handleRestore(contextTarget),
-        onPermanentDelete: () => handlePermanentDelete(contextTarget),
-        onProperties: () => handleShowProperties(contextTarget),
-        onDownload: () => handleDownload(contextTarget),
-        canDownload: contextTargets.some((target) => !target.isDirectory),
-        onExportHtml: () => handleExportHtml(contextTarget),
-        onExportMarkdown: () => handleExportMarkdown(contextTarget),
-        onExportHwpx: () => handleExportHwpx(contextTarget),
-        onSetPassword: () => handleSetPassword(contextTarget),
-        canSetPassword: contextTargets.some((target) => canSetFilePassword(target) || canRemoveFilePassword(target)),
-        passwordActionLabel: contextTargets.every(canRemoveFilePassword)
-          ? '비밀번호 해제'
-          : '비밀번호 설정',
-        canExportHtml:
-          contextTargets.length === 1 &&
-          !contextTargets[0].isDirectory &&
-          (isTiptapDocumentRelativePath(contextTargets[0].relativePath) ||
-            /\.md$/i.test(contextTargets[0].relativePath)),
-        canExportMarkdown:
-          contextTargets.length === 1 &&
-          !contextTargets[0].isDirectory &&
-          /\.hwpx$/i.test(contextTargets[0].relativePath),
-        canExportHwpx:
-          contextTargets.length === 1 &&
-          !contextTargets[0].isDirectory &&
-          (isTiptapDocumentRelativePath(contextTargets[0].relativePath) ||
-            /\.md$/i.test(contextTargets[0].relativePath)),
-        onToggleFavorite: (favorited) => handleToggleFavorite(contextTarget, favorited),
-        isFavorite: Boolean(contextTarget && isFavorite(contextTarget.relativePath)),
-        onSetFolderColor: (color) => handleSetFolderColor(contextTarget, color),
-        folderColor: contextTarget ? folderColorMap[contextTarget.relativePath] || '' : '',
-        canEditOpen: contextTarget
-          ? canOpenFileForEdit(
-              contextTarget.relativePath,
-              accessMap,
-              isAdminLoggedIn,
-              effectivePermissionsForPath(
-                contextTarget.relativePath,
-                adminId,
-                isAdminLoggedIn,
-                effectivePermissions,
-                isSuperAdmin,
-              ),
-            )
-          : false,
-        isAdminLoggedIn,
-        canWrite: isInTrashView
-          ? canWrite
-          : canWriteAtPath(
-              contextTarget?.relativePath ?? contextTargetPath,
+  const entryMenuItemsFor = (entry, targets) =>
+    buildEntryContextMenuItems({
+      entry,
+      targetCount: targets.length,
+      isInTrashView,
+      isInFavoritesView,
+      hasClipboard,
+      onOpen: handleOpen,
+      onOpenContainingFolder:
+        entry && !entry.isDirectory
+          ? (next) => onNavigate(getParentPath(next.relativePath))
+          : undefined,
+      onOpenSystem: (next) => openInSystem(next.relativePath),
+      onUpload: entry?.isDirectory ? triggerUpload : undefined,
+      onCopy: () => handleCopy(entry),
+      onCut: () => handleCut(entry),
+      onMove: () => handleMove(entry),
+      onPaste: handlePaste,
+      onRename: () => handleRename(entry),
+      onDuplicate: () => handleDuplicate(entry),
+      onDelete: () => handleDelete(entry),
+      onRestore: () => handleRestore(entry),
+      onPermanentDelete: () => handlePermanentDelete(entry),
+      onProperties: () => handleShowProperties(entry),
+      onDownload: () => handleDownload(entry),
+      canDownload: targets.some((target) => !target.isDirectory),
+      onExportHtml: () => handleExportHtml(entry),
+      onExportMarkdown: () => handleExportMarkdown(entry),
+      onExportHwpx: () => handleExportHwpx(entry),
+      onSetPassword: () => handleSetPassword(entry),
+      canSetPassword: targets.some((target) => canSetFilePassword(target) || canRemoveFilePassword(target)),
+      passwordActionLabel: targets.length > 0 && targets.every(canRemoveFilePassword)
+        ? '비밀번호 해제'
+        : '비밀번호 설정',
+      canExportHtml:
+        targets.length === 1 &&
+        !targets[0].isDirectory &&
+        (isTiptapDocumentRelativePath(targets[0].relativePath) ||
+          /\.md$/i.test(targets[0].relativePath)),
+      canExportMarkdown:
+        targets.length === 1 &&
+        !targets[0].isDirectory &&
+        /\.hwpx$/i.test(targets[0].relativePath),
+      canExportHwpx:
+        targets.length === 1 &&
+        !targets[0].isDirectory &&
+        (isTiptapDocumentRelativePath(targets[0].relativePath) ||
+          /\.md$/i.test(targets[0].relativePath)),
+      onToggleFavorite: (favorited) => handleToggleFavorite(entry, favorited),
+      isFavorite: Boolean(entry && isFavorite(entry.relativePath)),
+      onSetFolderColor: (color) => handleSetFolderColor(entry, color),
+      folderColor: entry ? folderColorMap[entry.relativePath] || '' : '',
+      canEditOpen: entry
+        ? canOpenFileForEdit(
+            entry.relativePath,
+            accessMap,
+            isAdminLoggedIn,
+            effectivePermissionsForPath(
+              entry.relativePath,
               adminId,
               isAdminLoggedIn,
-              globalWrite,
+              effectivePermissions,
               isSuperAdmin,
             ),
-      })
+          )
+        : false,
+      isAdminLoggedIn,
+      canWrite: isInTrashView
+        ? canWrite
+        : canWriteAtPath(
+            entry?.relativePath ?? contextTargetPath,
+            adminId,
+            isAdminLoggedIn,
+            globalWrite,
+            isSuperAdmin,
+          ),
+    });
+
+  const contextItems = contextTarget
+    ? entryMenuItemsFor(contextTarget, contextTargets)
     : buildBackgroundContextMenuItems({
         targetPath: contextTargetPath,
         isInTrashView,
@@ -2017,7 +2053,8 @@ export default function FileExplorer({
       }
       if (event.key === 'Delete' && h.selectedEntries.length) {
         event.preventDefault();
-        h.handleDelete();
+        if (event.shiftKey) h.handlePermanentDelete();
+        else h.handleDelete();
       }
       if (event.key === 'F2' && h.selectedEntries.length === 1) {
         event.preventDefault();
@@ -2242,6 +2279,7 @@ export default function FileExplorer({
         {!fileChromeCollapsed ? (
           <>
             <div
+              ref={crumbRowRef}
               className={`file-explorer-crumb-row flex flex-wrap items-center border-b border-nas-border ${
                 compactMode
                   ? 'gap-x-2 gap-y-1.5 px-3 py-1.5'
@@ -2278,7 +2316,9 @@ export default function FileExplorer({
                 </label>
                 {!loading && !showViewAccessDenied ? (
                   <p
-                    className="shrink-0 tabular-nums text-[10pt] text-nas-muted"
+                    className={`file-explorer-crumb-count shrink-0 tabular-nums text-[10pt] text-nas-muted${
+                      crumbCountHidden ? ' is-collapsed' : ''
+                    }`}
                     title="이 폴더 바로 아래의 폴더·파일 수"
                   >
                     {`폴더 ${folderCounts.folders.toLocaleString('ko-KR')}개 · 파일 ${folderCounts.files.toLocaleString('ko-KR')}개`}
@@ -2290,6 +2330,32 @@ export default function FileExplorer({
               </div>
             </div>
             <FileExplorerToolbar
+              syncedMenuItems={
+                selectedEntries.length
+                  ? entryMenuItemsFor(selectedEntries[0], selectedEntries)
+                  : buildBackgroundContextMenuItems({
+                      targetPath: currentPath,
+                      isInTrashView,
+                      isInFavoritesView,
+                      hasClipboard,
+                      onCreateFolder: handleCreateFolder,
+                      onCreateFile: handleCreateFile,
+                      onUpload: handleUploadClick,
+                      onPaste: handlePaste,
+                      onRefresh: refreshAll,
+                      onEmptyTrash: handleEmptyTrash,
+                      isAdminLoggedIn,
+                      canWrite: isInTrashView
+                        ? canWrite
+                        : canWriteAtPath(
+                            currentPath,
+                            adminId,
+                            isAdminLoggedIn,
+                            globalWrite,
+                            isSuperAdmin,
+                          ),
+                    })
+              }
               hasSelection={selectedEntries.length > 0}
               canRename={
                 selectedEntries.length === 1 &&
@@ -2307,8 +2373,6 @@ export default function FileExplorer({
               onCreateFolder={handleCreateFolder}
               onCreateFile={handleCreateFile}
               onUploadClick={handleUploadClick}
-              onDownloadClick={() => handleDownload()}
-              canDownload={downloadableEntries.length > 0}
               onCopy={() => handleCopy()}
               onCut={() => handleCut()}
               onMove={() => handleMove()}
