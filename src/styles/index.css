@@ -267,12 +267,13 @@
     padding: 0.65rem 0.75rem;
   }
 
+  .file-explorer-main,
   .file-explorer-panel--preview {
     --explorer-row-1-height: 49px;
     --explorer-row-2-height: 40px;
   }
 
-  .file-explorer-panel--preview .file-explorer-crumb-row,
+  html:not(.touch-ui) .file-explorer-crumb-row,
   .file-explorer-panel--preview .file-preview-pane__header {
     box-sizing: border-box;
     height: var(--explorer-row-1-height);
@@ -282,7 +283,7 @@
     flex-wrap: nowrap !important;
   }
 
-  .file-explorer-panel--preview .file-explorer-toolbar,
+  html:not(.touch-ui) .file-explorer-toolbar:not(.file-explorer-toolbar--touch),
   .file-explorer-panel--preview .file-preview-pane__crumbs {
     box-sizing: border-box;
     height: var(--explorer-row-2-height);
@@ -293,17 +294,17 @@
     align-items: center !important;
   }
 
-  .file-explorer-panel--preview .file-explorer-toolbar {
+  html:not(.touch-ui) .file-explorer-toolbar:not(.file-explorer-toolbar--touch) {
     overflow: hidden;
   }
 
-  .file-explorer-panel--preview .file-explorer-toolbar > div {
+  html:not(.touch-ui) .file-explorer-toolbar:not(.file-explorer-toolbar--touch) > div {
     flex-wrap: nowrap !important;
     overflow-x: auto;
     overflow-y: hidden;
   }
 
-  .file-explorer-panel--preview .file-explorer-toolbar .nas-btn-ghost {
+  html:not(.touch-ui) .file-explorer-toolbar:not(.file-explorer-toolbar--touch) .nas-btn-ghost {
     height: 32px;
     padding-top: 0 !important;
     padding-bottom: 0 !important;
