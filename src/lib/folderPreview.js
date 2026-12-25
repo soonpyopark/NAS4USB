@@ -10,6 +10,29 @@ import { filterTrashFromEntries, formatBreadcrumbSegment } from './trashPaths.js
 export const FOLDER_PREVIEW_LIMIT = 80;
 
 /**
+ * Folder entry for the directory currently open in the explorer.
+ * @param {string} relativePath
+ * @param {import('../../shared/externalFolders.js').ExternalFolderMount[]} [externalFolders]
+ * @returns {import('../types/nas4usb.d.ts').FsEntry}
+ */
+export function currentFolderPreviewEntry(relativePath, externalFolders) {
+  const path = relativePath || '.';
+  const segment = path === '.' ? '' : path.split('/').pop() || '';
+  const name =
+    path === '.'
+      ? '워크스페이스'
+      : formatBreadcrumbSegment(segment, { path, externalFolders }) || segment || '폴더';
+  return {
+    name,
+    relativePath: path,
+    isDirectory: true,
+    size: 0,
+    modifiedAt: '',
+    extension: null,
+  };
+}
+
+/**
  * @param {string} relativePath
  * @param {Record<string, string[]> | null | undefined} folderOrderMap
  */

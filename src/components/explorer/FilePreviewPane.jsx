@@ -91,6 +91,7 @@ const TEXT_PREVIEW_LIMIT = 400_000;
  *   onRenameTitle?: (entry: import('../../types/nas4usb.d.ts').FsEntry) => void,
  *   onPreview?: (entry: import('../../types/nas4usb.d.ts').FsEntry) => void,
  *   previewAnchorPath?: string | null,
+ *   currentPath?: string | null,
  *   folderColorMap?: Record<string, string>,
  *   nameBoldMap?: Record<string, boolean>,
  *   fileLevelMap?: Record<string, number>,
@@ -113,6 +114,7 @@ export default function FilePreviewPane({
   onRenameTitle,
   onPreview,
   previewAnchorPath = null,
+  currentPath = null,
   folderColorMap = {},
   nameBoldMap = {},
   fileLevelMap = {},
@@ -429,7 +431,7 @@ export default function FilePreviewPane({
             ) : null}
           </p>
           <div className="file-preview-pane__actions">
-            {entry && typeof onOpenFull === 'function' ? (
+            {entry && typeof onOpenFull === 'function' && !(entry.isDirectory && entry.relativePath === currentPath) ? (
               <button
                 type="button"
                 className="file-preview-pane__btn-primary"

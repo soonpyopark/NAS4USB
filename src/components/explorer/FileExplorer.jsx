@@ -7,6 +7,7 @@ import { FILE_STATUS_SLOT_WIDTH } from './FileEntryStatusBadges.jsx';
 import FilePreviewPane from './FilePreviewPane.jsx';
 import { detectTouchUi, useTouchUi } from '../../hooks/useTouchUi.js';
 import { canPreviewEntry } from '../../lib/filePreview.js';
+import { currentFolderPreviewEntry } from '../../lib/folderPreview.js';
 import { withHighlightQuery } from '../../lib/searchHighlight.js';
 import { withSearchOpenTarget } from '../../../shared/docSearchLocation.js';
 import FilePropertiesDialog from './FilePropertiesDialog.jsx';
@@ -585,10 +586,21 @@ export default function FileExplorer({
     if (!touchUi) setPreviewOpenState(true);
   };
 
+  const showCurrentFolderPreview = () => {
+    if (touchUi || isInTrashView || isInFavoritesView || !previewEnabled) {
+      setPreviewEntry(null);
+      setPreviewAnchorPath(null);
+      return;
+    }
+    setPreviewEntry(currentFolderPreviewEntry(currentPath, externalFolders));
+    setPreviewAnchorPath(currentPath);
+  };
+
   useEffect(() => {
-    setPreviewEntry(null);
-    setPreviewAnchorPath(null);
-  }, [currentPath]);
+    showCurrentFolderPreview();
+    // Current folder listing is the preview until the user picks an item.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentPath, touchUi, isInTrashView, isInFavoritesView, previewEnabled]);
 
   useEffect(() => {
     if (isEditorOpen) {
@@ -613,8 +625,7 @@ export default function FileExplorer({
 
   const closePreview = () => {
     if (!touchUi) {
-      setPreviewEntry(null);
-      setPreviewAnchorPath(null);
+      showCurrentFolderPreview();
       return;
     }
     setPreviewOpen(false);
@@ -2468,10 +2479,7 @@ export default function FileExplorer({
           onBackgroundClick={() => {
             clearSelection();
             if (touchUi) closePreview();
-            else {
-              setPreviewEntry(null);
-              setPreviewAnchorPath(null);
-            }
+            else showCurrentFolderPreview();
           }}
           onShareLinkClick={handleShareLinkBadgeClick}
           onPropertiesClick={handleShowProperties}
@@ -2595,6 +2603,7 @@ export default function FileExplorer({
           }}
           onPreview={(next) => openPreviewFor(next)}
           previewAnchorPath={previewAnchorPath}
+          currentPath={currentPath}
           folderColorMap={folderColorMap}
           nameBoldMap={nameBoldMap}
           fileLevelMap={fileLevelMap}
