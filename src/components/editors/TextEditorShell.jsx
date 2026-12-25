@@ -11,6 +11,10 @@ import { getLanWsEndpoints } from '../../sync/buildWsUrl.js';
 import { decodeTextBase64, encodeTextBase64 } from '../../lib/text/textIO.js';
 import { isMarkdownExtension, isMarkdownRelativePath } from '../../lib/text/exportMarkdown.js';
 import { persistAndCloseEditor } from '../../lib/persistOnEditorClose.js';
+import {
+  useEditorFileRename,
+  useRegisterEditorFileRename,
+} from '../../context/EditorFileRenameContext.jsx';
 
 /**
  * @param {{
@@ -170,6 +174,21 @@ export default function TextEditorShell({
       // error already shown
     }
   }, [persistLive]);
+
+  const fileRename = useEditorFileRename();
+  useRegisterEditorFileRename(async (nextName) => {
+    if (!fileRename) throw new Error('이름을 변경할 수 없습니다.');
+    if (!shareReadOnly) {
+      if (!workspace.ready) {
+        throw new Error('편집기를 준비한 뒤 이름을 바꿀 수 있습니다.');
+      }
+      const saved = await persistLive({ archive: true });
+      if (saved === false) {
+        throw new Error('편집 내용을 저장한 뒤 이름을 바꿀 수 있습니다.');
+      }
+    }
+    await fileRename.renameOpenFile(nextName, (nextPath) => workspace.rename(nextPath));
+  }, !shareReadOnly);
 
   const handleExportHtml = useCallback(async () => {
     if (!isMarkdown || exportingHtml || exportingPdf || exportingHwpx || printing || shareReadOnly) return;

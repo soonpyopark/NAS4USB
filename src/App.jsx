@@ -15,6 +15,7 @@ import ComicReaderShell from './components/editors/ComicReaderShell.jsx';
 
 const TipTapEditorShell = lazy(() => import('./components/editors/TipTapEditorShell.jsx'));
 import { ShareLinkError, ShareLinkLoading } from './components/share/ShareLinkScreen.jsx';
+import { EditorFileRenameProvider } from './context/EditorFileRenameContext.jsx';
 import { AdminAuthProvider, useAdminAuthContext } from './context/AdminAuthContext.jsx';
 import { LoginDialogProvider } from './context/LoginDialogContext.jsx';
 import { FsSyncProvider, useFsSync } from './context/FsSyncContext.jsx';
@@ -67,6 +68,39 @@ function OpenEditorLayer({
   const shareViewOnly = isShareViewOnly(shareMode);
   const editorSyncInfo = syncInfoForPath(openEditor.relativePath, syncInfo);
 
+  return (
+    <EditorFileRenameProvider
+      relativePath={openEditor.relativePath}
+      fileName={openEditor.name}
+      enabled={!shareViewOnly}
+      onRenamed={onRenamed}
+    >
+      <OpenEditorShell
+        openEditor={openEditor}
+        syncInfo={editorSyncInfo}
+        allowClose={allowClose}
+        fullscreen={fullscreen}
+        onClose={onClose}
+        onRenamed={onRenamed}
+        onOpenFile={onOpenFile}
+        shareMode={shareMode}
+        shareViewOnly={shareViewOnly}
+      />
+    </EditorFileRenameProvider>
+  );
+}
+
+function OpenEditorShell({
+  openEditor,
+  syncInfo: editorSyncInfo,
+  allowClose,
+  fullscreen = true,
+  onClose,
+  onRenamed,
+  onOpenFile,
+  shareMode,
+  shareViewOnly,
+}) {
   if (openEditor.type === 'hwpx') {
     return (
       <HwpxEditorShell

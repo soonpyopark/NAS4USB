@@ -1,6 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import ViewerModal from './ViewerModal.jsx';
+import {
+  useEditorFileRename,
+  useRegisterEditorFileRename,
+} from '../../context/EditorFileRenameContext.jsx';
 import { AppModal, AppModalActions, AppModalBody, AppModalButton } from '../common/AppModal.jsx';
 import { IconClose, IconSave } from './EditorModalIcons.jsx';
 import { usePlaintextObjectUrl } from '../../hooks/usePlaintextObjectUrl.js';
@@ -168,6 +172,93 @@ function isAppleTouchDevice() {
   const ua = navigator.userAgent || '';
   const multiTouch = navigator.maxTouchPoints > 1;
   return /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && multiTouch);
+}
+
+/**
+ * Place the markup menu away from the selection and drag handles.
+ * @param {{
+ *   pageNumber: number,
+ *   clientX: number,
+ *   clientY: number,
+ *   rects?: Array<{ left: number, top: number, width: number, height: number }>,
+ * }} menu
+ * @param {boolean} touchUi
+ * @param {HTMLElement | null} [menuEl]
+ */
+function placePdfSelectionMenu(menu, touchUi, menuEl = null) {
+  const fallbackW = touchUi ? 276 : 300;
+  const fallbackH = touchUi ? 248 : 236;
+  const menuW = menuEl instanceof HTMLElement && menuEl.offsetWidth > 0 ? menuEl.offsetWidth : fallbackW;
+  const menuH = menuEl instanceof HTMLElement && menuEl.offsetHeight > 0 ? menuEl.offsetHeight : fallbackH;
+  const pad = 8;
+  const gap = 10;
+  const handlePad = touchUi ? 46 : 34;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const clamp = (left, top) => ({
+    left: Math.min(Math.max(pad, left), Math.max(pad, vw - menuW - pad)),
+    top: Math.min(Math.max(pad, top), Math.max(pad, vh - menuH - pad)),
+  });
+
+  const pageWrap =
+    typeof document !== 'undefined'
+      ? document.querySelector(`[data-pdf-page="${menu.pageNumber}"]`)
+      : null;
+  const rects = Array.isArray(menu.rects) ? menu.rects : [];
+  if (!(pageWrap instanceof HTMLElement) || !rects.length) {
+    return clamp(menu.clientX - menuW / 2, menu.clientY - menuH - 12);
+  }
+
+  const pageBox = pageWrap.getBoundingClientRect();
+  const displayScale = getPageDisplayScale(pageWrap, 1);
+  const scaleX = displayScale * (pageBox.width / Math.max(1, pageWrap.clientWidth || pageBox.width));
+  const scaleY = displayScale * (pageBox.height / Math.max(1, pageWrap.clientHeight || pageBox.height));
+  let left = Infinity;
+  let top = Infinity;
+  let right = -Infinity;
+  let bottom = -Infinity;
+  for (const rect of rects) {
+    left = Math.min(left, pageBox.left + rect.left * scaleX);
+    top = Math.min(top, pageBox.top + rect.top * scaleY);
+    right = Math.max(right, pageBox.left + (rect.left + rect.width) * scaleX);
+    bottom = Math.max(bottom, pageBox.top + (rect.top + rect.height) * scaleY);
+  }
+
+  let occupiedBottom = bottom + handlePad;
+  let occupiedLeft = left;
+  let occupiedRight = right;
+  pageWrap.querySelectorAll('[data-pdf-sel-handle]').forEach((node) => {
+    if (!(node instanceof HTMLElement)) return;
+    const handleBox = node.getBoundingClientRect();
+    occupiedBottom = Math.max(occupiedBottom, handleBox.bottom);
+    occupiedLeft = Math.min(occupiedLeft, handleBox.left);
+    occupiedRight = Math.max(occupiedRight, handleBox.right);
+  });
+
+  const occupied = {
+    left: occupiedLeft,
+    top,
+    right: occupiedRight,
+    bottom: occupiedBottom,
+    width: occupiedRight - occupiedLeft,
+  };
+  const centerX = occupied.left + occupied.width / 2 - menuW / 2;
+
+  const belowTop = occupied.bottom + gap;
+  if (belowTop + menuH <= vh - pad) {
+    return clamp(centerX, belowTop);
+  }
+  const aboveTop = occupied.top - gap - menuH;
+  if (aboveTop >= pad) {
+    return clamp(centerX, aboveTop);
+  }
+  if (occupied.right + gap + menuW <= vw - pad) {
+    return clamp(occupied.right + gap, occupied.top);
+  }
+  if (occupied.left - gap - menuW >= pad) {
+    return clamp(occupied.left - menuW - gap, occupied.top);
+  }
+  return clamp(centerX, occupied.bottom + gap);
 }
 
 /**
@@ -358,6 +449,10 @@ export default function PdfViewerShell({
      *   end: { x: number, y: number },
      *   showHandles?: boolean,
      * } | null} */ (null),
+  );
+  const selectionMenuElRef = useRef(/** @type {HTMLDivElement | null} */ (null));
+  const [selectionMenuPos, setSelectionMenuPos] = useState(
+    /** @type {{ left: number, top: number } | null} */ (null),
   );
   const [marksContextMenu, setMarksContextMenu] = useState(
     /** @type {{
@@ -1364,6 +1459,13 @@ export default function PdfViewerShell({
   }, [relativePath]);
   persistViewerStateRef.current = persistViewerState;
 
+  const fileRename = useEditorFileRename();
+  useRegisterEditorFileRename(async (nextName) => {
+    if (!fileRename) throw new Error('이름을 변경할 수 없습니다.');
+    await persistViewerState({ force: true });
+    await fileRename.renameOpenFile(nextName);
+  });
+
   const scheduleViewerSave = useCallback(() => {
     if (skipViewerSaveRef.current) return;
     if (viewerSaveTimerRef.current) window.clearTimeout(viewerSaveTimerRef.current);
@@ -1698,6 +1800,27 @@ export default function PdfViewerShell({
 
   const selectionMenuRef = useRef(selectionMenu);
   selectionMenuRef.current = selectionMenu;
+
+  useLayoutEffect(() => {
+    if (!selectionMenu) {
+      setSelectionMenuPos(null);
+      return undefined;
+    }
+    const apply = () => {
+      const next = placePdfSelectionMenu(selectionMenu, touchUi, selectionMenuElRef.current);
+      setSelectionMenuPos((prev) =>
+        prev && prev.left === next.left && prev.top === next.top ? prev : next,
+      );
+    };
+    apply();
+    const scroller = scrollRef.current;
+    scroller?.addEventListener('scroll', apply, { passive: true });
+    window.addEventListener('resize', apply);
+    return () => {
+      scroller?.removeEventListener('scroll', apply);
+      window.removeEventListener('resize', apply);
+    };
+  }, [selectionMenu, touchUi]);
 
   const showMarkupSelection = useCallback(
     (entry) => {
@@ -3742,18 +3865,10 @@ export default function PdfViewerShell({
           {selectionMenu &&
             createPortal(
               <div
+                ref={selectionMenuElRef}
                 data-pdf-selection-menu="1"
                 className="pdf-selection-menu"
-                style={{
-                  left: Math.min(
-                    Math.max(8, selectionMenu.clientX - 140),
-                    window.innerWidth - 320,
-                  ),
-                  top: Math.min(
-                    Math.max(8, selectionMenu.clientY - 208),
-                    window.innerHeight - 230,
-                  ),
-                }}
+                style={selectionMenuPos || placePdfSelectionMenu(selectionMenu, touchUi)}
                 role="menu"
               >
                 <div className="pdf-selection-menu__row">
@@ -4111,7 +4226,7 @@ export default function PdfViewerShell({
           --pdf-sel-stem: 18px;
           --pdf-sel-head: 18px;
           position: absolute;
-          z-index: 7;
+          z-index: 12;
           width: 44px;
           height: calc(var(--pdf-sel-head) + var(--pdf-sel-stem));
           margin-left: -22px;
@@ -4327,6 +4442,25 @@ export default function PdfViewerShell({
         html.touch-ui .pdf-mark-item {
           padding: 10px 8px;
           border-color: #94a3b8;
+        }
+        html.touch-ui .pdf-selection-menu {
+          min-width: 260px;
+          max-width: min(276px, calc(100vw - 16px));
+          padding: 8px;
+        }
+        html.touch-ui .pdf-selection-menu__row {
+          gap: 6px;
+        }
+        html.touch-ui .pdf-color-chip {
+          width: 36px;
+          height: 36px;
+          min-width: 36px;
+          min-height: 36px;
+        }
+        html.touch-ui .pdf-sel-handle {
+          --pdf-sel-head: 22px;
+          width: 48px;
+          margin-left: -24px;
         }
         .pdf-mark-item:hover { background: #f1f5f9; }
         .pdf-mark-item--active {

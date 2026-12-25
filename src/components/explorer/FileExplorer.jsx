@@ -3,8 +3,9 @@ import Breadcrumb from './Breadcrumb.jsx';
 import ContextMenu from './ContextMenu.jsx';
 import FileExplorerToolbar from './FileExplorerToolbar.jsx';
 import FileList from './FileList.jsx';
+import { FILE_STATUS_SLOT_WIDTH } from './FileEntryStatusBadges.jsx';
 import FilePreviewPane from './FilePreviewPane.jsx';
-import { useTouchUi } from '../../hooks/useTouchUi.js';
+import { detectTouchUi, useTouchUi } from '../../hooks/useTouchUi.js';
 import { canPreviewEntry, isAudioOrVideoEntry } from '../../lib/filePreview.js';
 import { withHighlightQuery } from '../../lib/searchHighlight.js';
 import { withSearchOpenTarget } from '../../../shared/docSearchLocation.js';
@@ -12,6 +13,11 @@ import FilePropertiesDialog from './FilePropertiesDialog.jsx';
 import NewFileDialog from './NewFileDialog.jsx';
 import NewFolderDialog from './NewFolderDialog.jsx';
 import RenameDialog from './RenameDialog.jsx';
+import {
+  assertRenameNameAvailable,
+  isRenameLockedPath,
+  listRenameSiblings,
+} from '../../lib/renameEntry.js';
 import MoveItemsDialog from './MoveItemsDialog.jsx';
 import ShareLinkModal from '../common/ShareLinkModal.jsx';
 import { useFileClipboard } from '../../hooks/useFileClipboard.js';
@@ -208,6 +214,18 @@ function ChromeExpandIcon() {
 
 const FILE_CHROME_COLLAPSED_KEY = 'nas4usb.fileChromeCollapsed';
 const DOC_SEARCH_SCOPE_KEY = 'nas4usb.docSearchScope';
+const PREVIEW_PANE_WIDTH_KEY = 'nas4usb.previewPaneWidth';
+const PREVIEW_ENABLED_KEY = 'nas4usb.previewEnabled';
+const PREVIEW_PANE_MIN_WIDTH = 280;
+const PREVIEW_DATE_COLUMN_WIDTH = 176;
+const PREVIEW_SIZE_COLUMN_WIDTH = 96;
+const PREVIEW_TYPE_COLUMN_WIDTH = 144;
+const PREVIEW_PANE_DEFAULT_WIDTH =
+  FILE_STATUS_SLOT_WIDTH +
+  PREVIEW_DATE_COLUMN_WIDTH +
+  PREVIEW_SIZE_COLUMN_WIDTH +
+  PREVIEW_TYPE_COLUMN_WIDTH;
+const PREVIEW_LIST_MIN_WIDTH = 240;
 
 function readFileChromeCollapsed() {
   try {
@@ -215,6 +233,24 @@ function readFileChromeCollapsed() {
   } catch {
     return false;
   }
+}
+
+function readPreviewEnabled() {
+  try {
+    return window.localStorage.getItem(PREVIEW_ENABLED_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+function readPreviewPaneWidth() {
+  try {
+    const raw = Number(window.localStorage.getItem(PREVIEW_PANE_WIDTH_KEY));
+    if (Number.isFinite(raw) && raw >= PREVIEW_PANE_MIN_WIDTH) return Math.round(raw);
+  } catch {
+    // ignore
+  }
+  return PREVIEW_PANE_DEFAULT_WIDTH;
 }
 
 function readDocSearchScope() {
@@ -327,9 +363,13 @@ export default function FileExplorer({
   const [clearingFolderBackups, setClearingFolderBackups] = useState(false);
   /** @type {[null | { kind: 'upload' | 'download', current: number, total: number, fileName?: string, bytes?: number, totalBytes?: number }, Function]} */
   const [transfer, setTransfer] = useState(null);
-  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewEnabled, setPreviewEnabledState] = useState(readPreviewEnabled);
+  const [previewOpen, setPreviewOpenState] = useState(() => !detectTouchUi() && readPreviewEnabled());
   const [previewEntry, setPreviewEntry] = useState(/** @type {import('../../types/nas4usb.d.ts').FsEntry | null} */ (null));
   const [previewAnchorPath, setPreviewAnchorPath] = useState(/** @type {string | null} */ (null));
+  const [previewPaneWidth, setPreviewPaneWidth] = useState(readPreviewPaneWidth);
+  const [previewResizing, setPreviewResizing] = useState(false);
+  const previewSplitRef = useRef(/** @type {HTMLDivElement | null} */ (null));
   const [chromeCollapsed, setChromeCollapsed] = useState(readFileChromeCollapsed);
   const touchUi = useTouchUi();
   const externalFolders = useExternalFolders();
@@ -360,7 +400,6 @@ export default function FileExplorer({
   const uploadTargetPathRef = useRef('.');
   const containerRef = useRef(null);
   const keyHandlersRef = useRef({});
-  const restorePreviewAfterEditorRef = useRef(false);
 
   useEffect(() => {
     if (isSuperAdmin) return;
@@ -519,23 +558,38 @@ export default function FileExplorer({
     return { folders, files, total: folders + files };
   }, [entries]);
 
+  const setPreviewOpen = (open) => {
+    if (open && !previewEnabled) return;
+    if (!touchUi && !open) return;
+    setPreviewOpenState(open);
+  };
+
+  const setPreviewEnabled = (enabled) => {
+    setPreviewEnabledState(enabled);
+    try {
+      window.localStorage.setItem(PREVIEW_ENABLED_KEY, enabled ? '1' : '0');
+    } catch {
+      // ignore
+    }
+    if (!enabled) {
+      setPreviewOpenState(false);
+      return;
+    }
+    if (!touchUi) setPreviewOpenState(true);
+  };
+
   useEffect(() => {
-    setPreviewOpen(false);
     setPreviewEntry(null);
     setPreviewAnchorPath(null);
   }, [currentPath]);
 
   useEffect(() => {
     if (isEditorOpen) {
-      restorePreviewAfterEditorRef.current = previewOpen;
-      setPreviewOpen(false);
+      if (touchUi) setPreviewOpenState(false);
       return;
     }
-    if (restorePreviewAfterEditorRef.current && previewEntry) {
-      setPreviewOpen(true);
-    }
-    restorePreviewAfterEditorRef.current = false;
-  }, [isEditorOpen]);
+    if (!touchUi && previewEnabled) setPreviewOpenState(true);
+  }, [isEditorOpen, touchUi, previewEnabled]);
 
   const canPreviewView = (entry) => {
     if (!entry || entry.isDirectory) return true;
@@ -551,12 +605,17 @@ export default function FileExplorer({
   };
 
   const closePreview = () => {
+    if (!touchUi) {
+      setPreviewEntry(null);
+      setPreviewAnchorPath(null);
+      return;
+    }
     setPreviewOpen(false);
     setPreviewAnchorPath(null);
   };
 
-  const openPreviewFor = (entry, { fromList = false } = {}) => {
-    if (!entry) return;
+  const openPreviewFor = (entry, { fromList = false, force = false } = {}) => {
+    if (!entry || !previewEnabled) return;
     if (isAudioOrVideoEntry(entry)) return;
     if (touchUi && entry.isDirectory) {
       onNavigate(entry.relativePath);
@@ -567,10 +626,65 @@ export default function FileExplorer({
       setPreviewAnchorPath(entry.isDirectory ? entry.relativePath : currentPath);
     }
     setPreviewEntry(entry);
-    if (canPreviewView(entry) && (touchUi || canPreviewEntry(entry) || previewOpen)) {
+    if (canPreviewView(entry) && (force || touchUi || canPreviewEntry(entry) || previewOpen)) {
       setPreviewOpen(true);
     }
   };
+
+  const clampPreviewPaneWidth = (nextWidth, containerWidth) => {
+    const maxWidth = Math.max(
+      PREVIEW_PANE_MIN_WIDTH,
+      Math.round((containerWidth || 0) - PREVIEW_LIST_MIN_WIDTH),
+    );
+    return Math.min(maxWidth, Math.max(PREVIEW_PANE_MIN_WIDTH, Math.round(nextWidth)));
+  };
+
+  useEffect(() => {
+    if (!previewResizing) return undefined;
+    const onMove = (event) => {
+      const split = previewSplitRef.current;
+      if (!split) return;
+      const rect = split.getBoundingClientRect();
+      setPreviewPaneWidth(clampPreviewPaneWidth(rect.right - event.clientX, rect.width));
+    };
+    const onUp = () => {
+      setPreviewResizing(false);
+      setPreviewPaneWidth((width) => {
+        try {
+          window.localStorage.setItem(PREVIEW_PANE_WIDTH_KEY, String(width));
+        } catch {
+          // ignore
+        }
+        return width;
+      });
+    };
+    document.body.classList.add('sidebar-resize-active');
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    return () => {
+      document.body.classList.remove('sidebar-resize-active');
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+  }, [previewResizing]);
+
+  useEffect(() => {
+    const split = previewSplitRef.current;
+    if (!split || typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(() => {
+      const width = split.getBoundingClientRect().width;
+      setPreviewPaneWidth((current) => clampPreviewPaneWidth(current, width));
+    });
+    observer.observe(split);
+    return () => observer.disconnect();
+  }, [previewOpen, touchUi]);
+
+  useEffect(() => {
+    if (!previewOpen || touchUi) return;
+    const split = previewSplitRef.current;
+    const containerWidth = split?.getBoundingClientRect().width || 0;
+    setPreviewPaneWidth(clampPreviewPaneWidth(PREVIEW_PANE_DEFAULT_WIDTH, containerWidth));
+  }, [previewOpen, touchUi]);
 
   const persistOrder = async (next, kindHint) => {
     if (isInFavoritesView) {
@@ -1078,13 +1192,7 @@ export default function FileExplorer({
       return;
     }
     const target = targets[0];
-    if (
-      isProtectedSharedSystemPath(target.relativePath) ||
-      isHomesContainerPath(target.relativePath) ||
-      isMemberHomeRootPath(target.relativePath) ||
-      isExternalFolderContainerPath(target.relativePath) ||
-      isExternalMountRootPath(target.relativePath)
-    ) {
+    if (isRenameLockedPath(target.relativePath)) {
       void appAlert({
         title: '이름 변경',
         body: '공유폴더·개인폴더·외부폴더의 이름은 바꿀 수 없습니다.',
@@ -1100,16 +1208,15 @@ export default function FileExplorer({
     const parent = getParentPath(renameEntry.relativePath);
     const normalized = parent === '.' ? nextName : joinRelativePath(parent, nextName);
 
-    const siblingNames = entries
-      .filter((item) => item.relativePath !== renameEntry.relativePath)
-      .map((item) => item.name);
-    if (siblingNames.includes(nextName)) {
-      throw new Error('같은 이름의 항목이 이미 있습니다.');
-    }
+    const listingPath = parent === '.' ? '.' : parent;
+    const siblingEntries =
+      parent === currentPath ? entries : await listRenameSiblings(listingPath);
+    assertRenameNameAvailable(siblingEntries, renameEntry.relativePath, nextName);
 
     const fromKey = orderKeyOf(renameEntry);
     const toKey = isInFavoritesView ? normalized : nextName;
     const canKeepPlace =
+      parent === currentPath &&
       !isInTrashView &&
       (isInFavoritesView
         ? isAdminLoggedIn
@@ -1158,6 +1265,16 @@ export default function FileExplorer({
       name: nextName,
       previousPath: renameEntry.relativePath,
     });
+
+    setPreviewEntry((prev) => {
+      if (!prev || prev.relativePath !== renameEntry.relativePath) return prev;
+      return {
+        ...prev,
+        name: nextName,
+        relativePath: normalized,
+      };
+    });
+    setPreviewAnchorPath((prev) => (prev === renameEntry.relativePath ? normalized : prev));
 
     setRenameEntry(null);
     clearSelection();
@@ -1688,7 +1805,7 @@ export default function FileExplorer({
         if (touchUi) void handleOpen(entry);
         return;
       }
-      if (touchUi || previewOpen || canPreviewEntry(entry)) {
+      if (touchUi || previewOpen) {
         openPreviewFor(entry, { fromList: true });
       }
     }
@@ -1833,6 +1950,7 @@ export default function FileExplorer({
     hasClipboard,
     previewOpen,
     closePreview,
+    handleOpen,
     canUseFileIndent,
     handleIndentFor,
     handleToggleCollapseFor,
@@ -1858,9 +1976,19 @@ export default function FileExplorer({
 
       const h = keyHandlersRef.current;
 
-      if (event.key === 'Escape' && h.previewOpen) {
+      if (event.key === 'Escape' && h.previewOpen && touchUi) {
         event.preventDefault();
         h.closePreview();
+        return;
+      }
+
+      const interactiveTarget =
+        target instanceof Element &&
+        Boolean(target.closest('button, a, [role="button"], [role="menuitem"]'));
+
+      if (event.key === 'Enter' && !interactiveTarget && h.selectedEntries.length === 1) {
+        event.preventDefault();
+        void h.handleOpen?.(h.selectedEntries[0]);
         return;
       }
 
@@ -1922,7 +2050,7 @@ export default function FileExplorer({
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [touchUi]);
 
   return (
     <div
@@ -2098,17 +2226,43 @@ export default function FileExplorer({
               <div className="min-w-0 flex-1">
                 <Breadcrumb currentPath={currentPath} onNavigate={onNavigate} />
               </div>
-              {!loading && !showViewAccessDenied ? (
-                <p
-                  className="ml-auto shrink-0 tabular-nums text-[10pt] text-nas-muted"
-                  title="이 폴더 바로 아래의 폴더·파일 수"
+              <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-1">
+                <label
+                  className="flex cursor-pointer items-center gap-1.5 whitespace-nowrap text-[10pt] text-nas-muted"
+                  title="주요파일"
                 >
-                  {`폴더 ${folderCounts.folders.toLocaleString('ko-KR')}개 · 파일 ${folderCounts.files.toLocaleString('ko-KR')}개`}
-                  {(searchQuery.trim() || starOnly) && visibleEntries.length !== folderCounts.total
-                    ? ` · 표시 ${visibleEntries.length.toLocaleString('ko-KR')}`
-                    : ''}
-                </p>
-              ) : null}
+                  <input
+                    type="checkbox"
+                    checked={starOnly}
+                    onChange={(event) => setStarOnly(event.target.checked)}
+                    className="h-3.5 w-3.5 cursor-pointer accent-nas-accent"
+                  />
+                  주요파일
+                </label>
+                <label
+                  className="flex cursor-pointer items-center gap-1.5 whitespace-nowrap text-[10pt] text-nas-muted"
+                  title="미리보기"
+                >
+                  <input
+                    type="checkbox"
+                    checked={previewEnabled}
+                    onChange={(event) => setPreviewEnabled(event.target.checked)}
+                    className="h-3.5 w-3.5 cursor-pointer accent-nas-accent"
+                  />
+                  미리보기
+                </label>
+                {!loading && !showViewAccessDenied ? (
+                  <p
+                    className="shrink-0 tabular-nums text-[10pt] text-nas-muted"
+                    title="이 폴더 바로 아래의 폴더·파일 수"
+                  >
+                    {`폴더 ${folderCounts.folders.toLocaleString('ko-KR')}개 · 파일 ${folderCounts.files.toLocaleString('ko-KR')}개`}
+                    {(searchQuery.trim() || starOnly) && visibleEntries.length !== folderCounts.total
+                      ? ` · 표시 ${visibleEntries.length.toLocaleString('ko-KR')}`
+                      : ''}
+                  </p>
+                ) : null}
+              </div>
             </div>
             <FileExplorerToolbar
               hasSelection={selectedEntries.length > 0}
@@ -2159,8 +2313,6 @@ export default function FileExplorer({
                 canClearFolderBackups(currentPath) ? handleClearFolderBackups : undefined
               }
               clearingFolderBackups={clearingFolderBackups}
-              starOnly={starOnly}
-              onStarOnlyChange={setStarOnly}
               isAdminLoggedIn={isAdminLoggedIn}
               canWrite={canWrite}
               canEmptyTrash={globalWrite}
@@ -2205,6 +2357,10 @@ export default function FileExplorer({
       {showViewAccessDenied ? (
         <ViewAccessDeniedPanel isLoggedIn={isAdminLoggedIn} onLogin={() => openLogin()} />
       ) : (
+        <div
+          ref={previewSplitRef}
+          className={`file-explorer-split${previewOpen && !touchUi ? ' file-explorer-split--preview' : ''}`}
+        >
         <FileList
           entries={listEntries}
           loading={loading}
@@ -2223,7 +2379,11 @@ export default function FileExplorer({
           onContextMenu={openContextMenu}
           onBackgroundClick={() => {
             clearSelection();
-            closePreview();
+            if (touchUi) closePreview();
+            else {
+              setPreviewEntry(null);
+              setPreviewAnchorPath(null);
+            }
           }}
           onShareLinkClick={handleShareLinkBadgeClick}
           onPropertiesClick={handleShowProperties}
@@ -2306,15 +2466,41 @@ export default function FileExplorer({
           onToggleLevels={handleToggleAllLevels}
           showFavoriteLocation={isInFavoritesView}
           lockFixedOrder={!isInFavoritesView}
+          hideMetaColumns={!touchUi && previewOpen}
         />
-      )}
+        {!touchUi && previewOpen ? (
+          <div
+            className={`file-preview-resize-handle${previewResizing ? ' file-preview-resize-handle--active' : ''}`}
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="미리보기 너비 조절"
+            onMouseDown={(event) => {
+              if (event.button !== 0) return;
+              event.preventDefault();
+              setPreviewResizing(true);
+            }}
+          />
+        ) : null}
         <FilePreviewPane
           entry={previewEntry}
           open={previewOpen}
+          split={!touchUi}
+          paneWidth={previewPaneWidth}
           canView={canPreviewView(previewEntry)}
           highlightQuery={searchContents ? searchQuery : ''}
           onClose={closePreview}
           onOpenFull={handleOpen}
+          onRenameTitle={(entry) => {
+            if (!entry) return;
+            if (isRenameLockedPath(entry.relativePath)) {
+              void appAlert({
+                title: '이름 변경',
+                body: '공유폴더·개인폴더·외부폴더의 이름은 바꿀 수 없습니다.',
+              });
+              return;
+            }
+            setRenameEntry(entry);
+          }}
           onPreview={(next) => openPreviewFor(next)}
           previewAnchorPath={previewAnchorPath}
           folderColorMap={folderColorMap}
@@ -2323,6 +2509,8 @@ export default function FileExplorer({
           fileCollapsedMap={fileCollapsedMap}
           onToggleCollapse={handleToggleCollapseFor}
         />
+        </div>
+      )}
       </div>
       {contextMenu && contextItems.length > 0 && (
         <ContextMenu

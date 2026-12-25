@@ -31,6 +31,7 @@ import { resolveComicFirstPage } from '../../lib/comicReader/firstPage.js';
 import { resolvePdfFirstPage } from '../../lib/pdf/firstPage.js';
 import { resolveWb4sPreview } from '../../lib/wb4s/previewWb4s.js';
 import FileIcon from './FileIcon.jsx';
+import RenamableFileTitle from '../common/RenamableFileTitle.jsx';
 import HtmlPreviewFrame from '../editors/HtmlPreviewFrame.jsx';
 import { highlightPlainTextToHtml, highlightTextInElement } from '../../lib/searchHighlight.js';
 import { buildFileIndentInfo, filterCollapsedEntries } from '../../../shared/fileIndent.js';
@@ -84,6 +85,7 @@ const TEXT_PREVIEW_LIMIT = 400_000;
  *   canView?: boolean,
  *   onClose: () => void,
  *   onOpenFull?: (entry: import('../../types/nas4usb.d.ts').FsEntry) => void,
+ *   onRenameTitle?: (entry: import('../../types/nas4usb.d.ts').FsEntry) => void,
  *   onPreview?: (entry: import('../../types/nas4usb.d.ts').FsEntry) => void,
  *   previewAnchorPath?: string | null,
  *   folderColorMap?: Record<string, string>,
@@ -92,15 +94,20 @@ const TEXT_PREVIEW_LIMIT = 400_000;
  *   fileCollapsedMap?: Record<string, boolean>,
  *   onToggleCollapse?: (entry: import('../../types/nas4usb.d.ts').FsEntry, nextCollapsed?: boolean) => void,
  *   highlightQuery?: string,
+ *   split?: boolean,
+ *   paneWidth?: number,
  * }} props
  */
 export default function FilePreviewPane({
   entry,
   open,
+  split = false,
+  paneWidth = 420,
   canView = true,
   highlightQuery = '',
   onClose,
   onOpenFull,
+  onRenameTitle,
   onPreview,
   previewAnchorPath = null,
   folderColorMap = {},
@@ -368,25 +375,14 @@ export default function FilePreviewPane({
     if (!open) setCopyMenu(null);
   }, [open, entry?.relativePath]);
 
-  useEffect(() => {
-    if (!open || touchUi) return undefined;
-    const onPointerDown = (event) => {
-      const target = event.target;
-      if (!(target instanceof Element)) return;
-      if (target.closest('.file-preview-pane')) return;
-      if (target.closest('[data-explorer-entry]')) return;
-      if (target.closest('[role="dialog"]')) return;
-      if (target.closest('[role="menu"]')) return;
-      onCloseRef.current();
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    return () => document.removeEventListener('pointerdown', onPointerDown);
-  }, [open, touchUi]);
 
   return (
     <div
-      className={`file-preview-overlay${open ? ' file-preview-overlay--open' : ''}`}
+      className={`${split ? 'file-preview-split' : 'file-preview-overlay'}${
+        open ? ' file-preview-overlay--open' : ''
+      }`}
       aria-hidden={!open}
+      style={split && open ? { width: paneWidth } : undefined}
     >
       <aside
         ref={paneRef}
@@ -397,7 +393,14 @@ export default function FilePreviewPane({
       >
         <header className="file-preview-pane__header">
           <p className="file-preview-pane__title" title={titleName}>
-            <span className="file-preview-pane__title-name">{titleName}</span>
+            <RenamableFileTitle
+              className="file-preview-pane__title-name"
+              name={titleName}
+              enabled={Boolean(entry && typeof onRenameTitle === 'function')}
+              onRename={() => {
+                if (entry) onRenameTitle?.(entry);
+              }}
+            />
             {entry && !entry.isDirectory ? (
               <span className="file-preview-pane__title-meta">{formatByteSize(entry.size)}</span>
             ) : null}
@@ -427,11 +430,7 @@ export default function FilePreviewPane({
               <button type="button" className="nas-btn-ghost file-preview-pane__btn" onClick={onClose} title="닫기">
                 ✕
               </button>
-            ) : (
-              <button type="button" className="nas-btn-ghost file-preview-pane__btn" onClick={onClose} title="닫기">
-                ✕
-              </button>
-            )}
+            ) : null}
           </div>
         </header>
         {open && entry && crumbs.length > 0 ? (

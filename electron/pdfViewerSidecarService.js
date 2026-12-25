@@ -87,7 +87,19 @@ export async function syncPdfViewerSidecarCopy(fromRelative, toRelative) {
 export async function syncPdfViewerSidecarMoveTree(fromRelative, toRelative) {
   const fromPath = normalizeRelativePath(fromRelative);
   const toPath = normalizeRelativePath(toRelative);
-  const root = resolvePortablePath('.');
+  if (!fromPath || fromPath === '.') return;
+
+  if (isPdfDocumentRelativePath(fromPath)) {
+    await moveSidecarIfExists(fromPath, toPath);
+    return;
+  }
+
+  let root;
+  try {
+    root = resolvePortablePath(fromPath);
+  } catch {
+    return;
+  }
 
   /**
    * @param {string} absoluteDir
@@ -122,12 +134,7 @@ export async function syncPdfViewerSidecarMoveTree(fromRelative, toRelative) {
     }
   }
 
-  if (isPdfDocumentRelativePath(fromPath)) {
-    await moveSidecarIfExists(fromPath, toPath);
-    return;
-  }
-
-  await walk(path.join(root, fromPath === '.' ? '' : fromPath), fromPath);
+  await walk(root, fromPath);
 }
 
 /**

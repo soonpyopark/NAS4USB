@@ -116,6 +116,8 @@ function isWorkspaceRootSystemFolder(relativePath) {
 
 const MODIFIED_DATE_COLUMN_CLASS = 'hidden w-44 min-w-[9.5rem] whitespace-nowrap px-2 py-2 md:table-cell';
 const TYPE_COLUMN_CLASS = 'hidden w-36 min-w-[8.5rem] whitespace-nowrap px-2 py-2 lg:table-cell';
+const SIZE_COLUMN_CLASS = 'hidden w-24 px-4 py-2 sm:table-cell';
+const HIDDEN_META_COLUMN_CLASS = 'hidden';
 
 function IconSortAsc() {
   return (
@@ -304,7 +306,11 @@ function SortableHeader({
 
   return (
     <th className={`font-medium ${className}`}>
-      <div className={`flex items-center gap-2 ${column === 'name' ? 'min-h-7' : ''}`}>
+      <div
+        className={`flex items-center gap-2 ${
+          column === 'name' ? 'min-h-7 flex-nowrap whitespace-nowrap' : ''
+        }`}
+      >
         {column === 'name' ? (
           <button
             type="button"
@@ -406,8 +412,12 @@ export default function FileList({
   canToggleLevels = false,
   levelsCollapsed = false,
   onToggleLevels,
+  hideMetaColumns = false,
 }) {
   const touchUi = useTouchUi();
+  const modifiedDateColumnClass = hideMetaColumns ? HIDDEN_META_COLUMN_CLASS : MODIFIED_DATE_COLUMN_CLASS;
+  const sizeColumnClass = hideMetaColumns ? HIDDEN_META_COLUMN_CLASS : SIZE_COLUMN_CLASS;
+  const typeColumnClass = hideMetaColumns ? HIDDEN_META_COLUMN_CLASS : TYPE_COLUMN_CLASS;
   const externalFolders = useExternalFolders();
   const selectAllRef = useRef(null);
   const listScrollRef = useRef(/** @type {HTMLDivElement | null} */ (null));
@@ -627,8 +637,8 @@ export default function FileList({
               }
             />
             <th
-              className="px-1 py-2 font-medium"
-              style={{ width: `${FILE_STATUS_SLOT_WIDTH}px` }}
+              className={hideMetaColumns ? 'hidden' : 'px-1 py-2 font-medium'}
+              style={hideMetaColumns ? undefined : { width: `${FILE_STATUS_SLOT_WIDTH}px` }}
             >
               상태
             </th>
@@ -637,7 +647,7 @@ export default function FileList({
               column="modifiedAt"
               sortField={sortField}
               sortDirection={sortDirection}
-              className={MODIFIED_DATE_COLUMN_CLASS}
+              className={modifiedDateColumnClass}
               onSort={onSort}
             />
             <SortableHeader
@@ -645,7 +655,7 @@ export default function FileList({
               column="size"
               sortField={sortField}
               sortDirection={sortDirection}
-              className="hidden w-24 px-4 py-2 sm:table-cell"
+              className={sizeColumnClass}
               onSort={onSort}
             />
             <SortableHeader
@@ -653,7 +663,7 @@ export default function FileList({
               column="type"
               sortField={sortField}
               sortDirection={sortDirection}
-              className={TYPE_COLUMN_CLASS}
+              className={typeColumnClass}
               onSort={onSort}
             />
           </tr>
@@ -882,7 +892,7 @@ export default function FileList({
                     )}
                     <span className="min-w-0 flex-1">
                       <span
-                        className={`block truncate text-slate-700 ${
+                        className={`block truncate whitespace-nowrap text-slate-700 ${
                           isWorkspaceRootSystemFolder(entry.relativePath) ||
                           nameBoldMap[entry.relativePath]
                             ? 'font-bold'
@@ -910,7 +920,10 @@ export default function FileList({
                     </span>
                   </div>
                 </td>
-                <td className="px-1 py-2" style={{ width: `${FILE_STATUS_SLOT_WIDTH}px` }}>
+                <td
+                  className={hideMetaColumns ? 'hidden' : 'px-1 py-2'}
+                  style={hideMetaColumns ? undefined : { width: `${FILE_STATUS_SLOT_WIDTH}px` }}
+                >
                   <FileEntryStatusBadges
                     entry={entry}
                     accessMap={accessMap}
@@ -920,14 +933,14 @@ export default function FileList({
                     onPropertiesClick={onPropertiesClick}
                   />
                 </td>
-                <td className={`text-nas-muted ${MODIFIED_DATE_COLUMN_CLASS}`} title={modifiedLabel}>
+                <td className={`text-nas-muted ${modifiedDateColumnClass}`} title={modifiedLabel}>
                   {modifiedLabel}
                 </td>
-                <td className="hidden px-4 py-2 text-nas-muted sm:table-cell">
+                <td className={`text-nas-muted ${sizeColumnClass}`}>
                   {entry.isDirectory ? '—' : formatSize(entry.size)}
                 </td>
                 <td
-                  className={`${TYPE_COLUMN_CLASS} ${
+                  className={`${typeColumnClass} ${
                     entry.isDirectory
                       ? 'text-nas-muted'
                       : fileTypeColorClass(entryExtensionOf(entry) || entry.extension)

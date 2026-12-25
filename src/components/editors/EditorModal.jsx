@@ -1,4 +1,6 @@
 import { AppModal, AppModalActions, AppModalButton } from '../common/AppModal.jsx';
+import RenamableFileTitle from '../common/RenamableFileTitle.jsx';
+import { useEditorFileRename } from '../../context/EditorFileRenameContext.jsx';
 import {
   IconBackupCreate,
   IconClose,
@@ -107,6 +109,7 @@ export default function EditorModal({
   printing = false,
   children,
 }) {
+  const fileRename = useEditorFileRename();
   const transferBusy =
     exportingHtml ||
     exportingMarkdown ||
@@ -122,7 +125,13 @@ export default function EditorModal({
     <AppModal open editor embedded={fullscreen} raised={raised} onClose={allowClose ? onClose : undefined}>
       <header className="modal-editor-header">
         <div className="modal-editor-header__primary min-w-0">
-          <p className="truncate text-sm font-semibold text-[#323130]">{title}</p>
+          <p className="truncate text-sm font-semibold text-[#323130]">
+            <RenamableFileTitle
+              name={title}
+              enabled={Boolean(fileRename?.canRename)}
+              onRename={fileRename?.requestRename}
+            />
+          </p>
           {subtitle && <p className="truncate text-xs text-[#605e5c]">{subtitle}</p>}
         </div>
 

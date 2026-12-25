@@ -12,9 +12,10 @@ import { AppModal, AppModalActions, AppModalBody, AppModalButton } from '../comm
  *   entry: { name: string, isDirectory: boolean } | null,
  *   onClose: () => void,
  *   onConfirm: (name: string) => void | Promise<void>,
+ *   raised?: boolean,
  * }} props
  */
-export default function RenameDialog({ open, entry, onClose, onConfirm }) {
+export default function RenameDialog({ open, entry, onClose, onConfirm, raised = false }) {
   const inputRef = useRef(null);
   const [name, setName] = useState('');
   const [error, setError] = useState('');
@@ -74,7 +75,7 @@ export default function RenameDialog({ open, entry, onClose, onConfirm }) {
   const kindLabel = entry?.isDirectory ? '폴더' : '파일';
 
   return (
-    <AppModal open={open && Boolean(entry)} onClose={onClose} title="이름 변경">
+    <AppModal open={open && Boolean(entry)} onClose={onClose} title="이름 변경" raised={raised}>
       <form onSubmit={handleSubmit}>
         <AppModalBody>
           {entry ? (

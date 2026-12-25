@@ -1,4 +1,6 @@
 import { AppModal, AppModalActions, AppModalButton } from '../common/AppModal.jsx';
+import RenamableFileTitle from '../common/RenamableFileTitle.jsx';
+import { useEditorFileRename } from '../../context/EditorFileRenameContext.jsx';
 import { IconClose } from './EditorModalIcons.jsx';
 
 export default function ViewerModal({
@@ -14,6 +16,7 @@ export default function ViewerModal({
   hideHeader = false,
   children,
 }) {
+  const fileRename = useEditorFileRename();
   return (
     <AppModal
       open
@@ -26,7 +29,12 @@ export default function ViewerModal({
         <header className="modal-editor-header">
           <div className="min-w-0 flex-1">
             <p className="flex min-w-0 items-baseline text-sm font-semibold text-[#323130]">
-              <span className="truncate">{title}</span>
+              <RenamableFileTitle
+                className="truncate"
+                name={title}
+                enabled={Boolean(fileRename?.canRename)}
+                onRename={fileRename?.requestRename}
+              />
               {titleSuffix ? (
                 <span className="ml-1 shrink-0 font-normal text-[#605e5c]">{titleSuffix}</span>
               ) : null}

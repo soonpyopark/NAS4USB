@@ -9,6 +9,10 @@ import { setTextDiskRevision } from '../../sync/adapters/textEditorAdapter.js';
 import { getLanWsEndpoints } from '../../sync/buildWsUrl.js';
 import { loadRhwpModule } from '../../lib/rhwp/loadRhwp.js';
 import { persistAndCloseEditor } from '../../lib/persistOnEditorClose.js';
+import {
+  useEditorFileRename,
+  useRegisterEditorFileRename,
+} from '../../context/EditorFileRenameContext.jsx';
 
 const RHWP_VERSION = '0.9.2';
 const MOUNT_TIMEOUT_MS = 200_000;
@@ -239,6 +243,21 @@ export default function HwpxEditorShell({
       // error already shown
     }
   };
+
+  const fileRename = useEditorFileRename();
+  useRegisterEditorFileRename(async (nextName) => {
+    if (!fileRename) throw new Error('이름을 변경할 수 없습니다.');
+    if (!shareReadOnly) {
+      if (!workspace.ready) {
+        throw new Error('편집기를 준비한 뒤 이름을 바꿀 수 있습니다.');
+      }
+      const saved = await persistLive({ archive: true });
+      if (saved === false) {
+        throw new Error('편집 내용을 저장한 뒤 이름을 바꿀 수 있습니다.');
+      }
+    }
+    await fileRename.renameOpenFile(nextName, (nextPath) => workspace.rename(nextPath));
+  }, !shareReadOnly);
 
   const readLiveHwpxBase64 = useCallback(async () => {
     const handle = editorHandleRef.current;

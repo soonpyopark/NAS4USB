@@ -279,6 +279,16 @@ export default function TopBar({
           >
             <InternetGlobeIcon />
           </button>
+          <button
+            type="button"
+            className={settingsIconBtnClass}
+            aria-label="업데이트 확인"
+            title="업데이트 확인"
+            disabled={updateChecking}
+            onClick={handleUpdateCheck}
+          >
+            <UpdateCheckIcon />
+          </button>
           {isSuperAdmin ? (
             <button
               type="button"
@@ -296,16 +306,6 @@ export default function TopBar({
               </svg>
             </button>
           ) : null}
-          <button
-            type="button"
-            className={settingsIconBtnClass}
-            aria-label="업데이트 확인"
-            title="업데이트 확인"
-            disabled={updateChecking}
-            onClick={handleUpdateCheck}
-          >
-            <UpdateCheckIcon />
-          </button>
           <AdminLoginForm />
         </div>
       </div>

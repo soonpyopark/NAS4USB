@@ -31,8 +31,6 @@ export default function FileExplorerToolbar({
   clearingExternalCaches = false,
   onClearFolderBackups,
   clearingFolderBackups = false,
-  starOnly = false,
-  onStarOnlyChange,
   isInTrashView = false,
   isInFavoritesView = false,
   onEmptyTrash,
@@ -52,7 +50,6 @@ export default function FileExplorerToolbar({
   const overflowItems = [];
   if (showWriteActions) {
     overflowItems.push(
-      { id: 'download', label: '다운로드', disabled: !canDownload, onClick: onDownloadClick },
       { id: 'rename', label: '이름 변경', disabled: !canRename, onClick: onRename },
       { id: 'copy', label: '복사', disabled: !hasSelection, onClick: onCopy },
       { id: 'cut', label: '잘라내기', disabled: !hasSelection, onClick: onCut },
@@ -71,7 +68,7 @@ export default function FileExplorerToolbar({
   if (hasSelection && showDeleteAction && showTrashDelete && !isInTrashView) {
     overflowItems.push({
       id: 'delete',
-      label: '삭제',
+      label: '삭제(휴지통)',
       danger: true,
       onClick: onDelete,
     });
@@ -100,12 +97,15 @@ export default function FileExplorerToolbar({
     onClick: onProperties,
   });
   if (showWriteActions && onImportOnenote) {
-    overflowItems.push({
-      id: 'onenote',
-      label: importingOnenote ? '가져오는 중…' : '원노트 가져오기',
-      disabled: importingOnenote,
-      onClick: onImportOnenote,
-    });
+    overflowItems.push(
+      { id: 'onenote-sep', type: 'separator', label: '' },
+      {
+        id: 'onenote',
+        label: importingOnenote ? '가져오는 중…' : '원노트 가져오기',
+        disabled: importingOnenote,
+        onClick: onImportOnenote,
+      },
+    );
   }
   if (onClearExternalCaches) {
     overflowItems.push({
@@ -125,14 +125,58 @@ export default function FileExplorerToolbar({
       onClick: onClearFolderBackups,
     });
   }
-  if (onStarOnlyChange) {
-    overflowItems.push({
-      id: 'star-only',
-      label: starOnly ? '주요 파일만 보기 ✓' : '주요 파일만 보기',
-      onClick: () => onStarOnlyChange(!starOnly),
+  const desktopOverflowItems = [];
+  if (showWriteActions) {
+    desktopOverflowItems.push(
+      { id: 'cut', label: '잘라내기', disabled: !hasSelection, onClick: onCut },
+      { id: 'move', label: '이동', disabled: !hasSelection, onClick: onMove },
+      { id: 'rename', label: '이름 변경', disabled: !canRename, onClick: onRename },
+      { id: 'duplicate', label: '복제', disabled: !canRename, onClick: onDuplicate },
+    );
+  }
+  if (showDeleteAction) {
+    desktopOverflowItems.push({
+      id: 'delete-permanent',
+      label: '삭제(영구)',
+      danger: true,
+      disabled: !hasSelection,
+      onClick: onPermanentDelete ?? onDelete,
     });
   }
-
+  desktopOverflowItems.push(
+    { id: 'select-all', label: '전체 선택', onClick: onSelectAll },
+    { id: 'clear-selection', label: '선택 해제', disabled: !hasSelection, onClick: onClearSelection },
+    { id: 'properties', label: '속성', disabled: !canShowProperties, onClick: onProperties },
+  );
+  if (showWriteActions && onImportOnenote) {
+    desktopOverflowItems.push(
+      { id: 'onenote-sep', type: 'separator', label: '' },
+      {
+        id: 'onenote',
+        label: importingOnenote ? '가져오는 중…' : '원노트 가져오기',
+        disabled: importingOnenote,
+        onClick: onImportOnenote,
+      },
+    );
+  }
+  if (onClearExternalCaches) {
+    desktopOverflowItems.push({
+      id: 'clear-external-caches',
+      label: clearingExternalCaches ? '정리 중…' : '캐시 정리',
+      danger: true,
+      disabled: clearingExternalCaches,
+      onClick: onClearExternalCaches,
+    });
+  }
+  if (showWriteActions && onClearFolderBackups) {
+    desktopOverflowItems.push({
+      id: 'clear-backups',
+      label: clearingFolderBackups ? '제거 중…' : '백업 일괄 제거',
+      danger: true,
+      disabled: clearingFolderBackups,
+      onClick: onClearFolderBackups,
+    });
+  }
   if (touchUi) {
     return (
       <div className="file-explorer-toolbar file-explorer-toolbar--touch">
@@ -149,6 +193,14 @@ export default function FileExplorerToolbar({
             </button>
             <button type="button" className="nas-btn-ghost" onClick={onUploadClick}>
               업로드
+            </button>
+            <button
+              type="button"
+              className="nas-btn-ghost"
+              disabled={!canDownload}
+              onClick={onDownloadClick}
+            >
+              다운로드
             </button>
           </>
         ) : null}
@@ -184,15 +236,15 @@ export default function FileExplorerToolbar({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2 border-b border-nas-border px-4 py-3">
-      <div className="flex flex-wrap items-center gap-1">
+    <div className="flex flex-nowrap items-center gap-1 border-b border-nas-border px-4 py-2 [&_.nas-btn-ghost]:shrink-0 [&_.nas-btn-ghost]:whitespace-nowrap">
+      <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-1 overflow-x-auto">
         <button type="button" className="nas-btn-ghost" onClick={onNavigateUp} title="상위 폴더">
           상위
         </button>
         <button type="button" className="nas-btn-ghost" onClick={onRefresh} title="F5">
           새로고침
         </button>
-        <span className="mx-1 hidden h-4 w-px bg-nas-border sm:inline" />
+        <span className="mx-1 h-4 w-px bg-nas-border" />
         {showWriteActions && (
           <>
             <button type="button" className="nas-btn-ghost" onClick={onCreateFolder}>
@@ -204,27 +256,20 @@ export default function FileExplorerToolbar({
             <button type="button" className="nas-btn-ghost" onClick={onUploadClick}>
               업로드
             </button>
-            <button type="button" className="nas-btn-ghost" disabled={!canDownload} onClick={onDownloadClick}>
+            <button
+              type="button"
+              className="nas-btn-ghost"
+              disabled={!canDownload}
+              onClick={onDownloadClick}
+            >
               다운로드
             </button>
-            <span className="mx-1 hidden h-4 w-px bg-nas-border sm:inline" />
+            <span className="mx-1 h-4 w-px bg-nas-border" />
             <button type="button" className="nas-btn-ghost" disabled={!hasSelection} onClick={onCopy}>
               복사
             </button>
-            <button type="button" className="nas-btn-ghost" disabled={!hasSelection} onClick={onCut}>
-              잘라내기
-            </button>
-            <button type="button" className="nas-btn-ghost" disabled={!hasSelection} onClick={onMove}>
-              이동
-            </button>
             <button type="button" className="nas-btn-ghost" disabled={!hasClipboard} onClick={onPaste}>
               붙여넣기
-            </button>
-            <button type="button" className="nas-btn-ghost" disabled={!canRename} onClick={onRename}>
-              이름 변경
-            </button>
-            <button type="button" className="nas-btn-ghost" disabled={!canRename} onClick={onDuplicate}>
-              복제
             </button>
           </>
         )}
@@ -238,11 +283,11 @@ export default function FileExplorerToolbar({
             >
               복원
             </button>
-            {canEmptyTrash && (
+            {canEmptyTrash ? (
               <button type="button" className="nas-btn-ghost text-red-600" onClick={onEmptyTrash}>
                 휴지통 비우기
               </button>
-            )}
+            ) : null}
           </>
         )}
         {showDeleteAction && showTrashDelete && !isInTrashView && (
@@ -250,97 +295,34 @@ export default function FileExplorerToolbar({
             삭제(휴지통)
           </button>
         )}
-        {showDeleteAction && (
-          <button
-            type="button"
-            className="nas-btn-ghost text-red-600"
-            disabled={!hasSelection}
-            onClick={onPermanentDelete ?? onDelete}
-          >
-            삭제(영구)
-          </button>
-        )}
-        <button type="button" className="nas-btn-ghost" onClick={onSelectAll}>
-          전체 선택
-        </button>
-        <button
-          type="button"
-          className="nas-btn-ghost"
-          disabled={!hasSelection}
-          onClick={onClearSelection}
-        >
-          선택 해제
-        </button>
-        <button
-          type="button"
-          className="nas-btn-ghost"
-          disabled={!canShowProperties}
-          onClick={onProperties}
-        >
-          속성
-        </button>
-        {showWriteActions && onImportOnenote && (
-          <>
-            <span className="mx-1 hidden h-4 w-px bg-nas-border sm:inline" />
-            <button
-              type="button"
-              className="nas-btn-ghost"
-              disabled={importingOnenote}
-              onClick={onImportOnenote}
-              title="원노트(.one/.onepkg) 파일을 현재 폴더에 폴더+TipTap 페이지로 가져옵니다"
-            >
-              {importingOnenote ? '가져오는 중…' : '원노트 가져오기'}
-            </button>
-          </>
-        )}
-        {onClearExternalCaches && (
-          <>
-            <span className="mx-1 hidden h-4 w-px bg-nas-border sm:inline" />
-            <button
-              type="button"
-              className="nas-btn-ghost text-red-600"
-              disabled={clearingExternalCaches}
-              onClick={onClearExternalCaches}
-              title="원본이 없는 PDF 표시 캐시와 파일 이력만 삭제합니다. 폴더는 훑지 않습니다."
-            >
-              {clearingExternalCaches ? '정리 중…' : '캐시 정리'}
-            </button>
-          </>
-        )}
-        {showWriteActions && onClearFolderBackups && (
-          <button
-            type="button"
-            className="nas-btn-ghost text-red-600"
-            disabled={clearingFolderBackups}
-            onClick={onClearFolderBackups}
-            title="이 폴더와 하위 폴더·파일의 백업(이력)을 모두 제거합니다. 원본 파일은 그대로 둡니다."
-          >
-            {clearingFolderBackups ? '제거 중…' : '백업 일괄 제거'}
-          </button>
-        )}
-        {onStarOnlyChange ? (
-          <>
-            <span className="mx-1 hidden h-4 w-px bg-nas-border sm:inline" aria-hidden="true" />
-            <button
-              type="button"
-              className={
-                starOnly
-                  ? 'nas-btn-ghost bg-nas-accentSoft font-semibold text-nas-accentText'
-                  : 'nas-btn-ghost'
-              }
-              aria-pressed={starOnly}
-              title={
-                starOnly
-                  ? '주요 파일만 보기 켜짐 · 다시 누르면 모두 표시'
-                  : '주요 파일만 보여 줍니다. 폴더는 그대로 둡니다.'
-              }
-              onClick={() => onStarOnlyChange(!starOnly)}
-            >
-              주요 파일만 보기
-            </button>
-          </>
-        ) : null}
       </div>
+        <button
+          type="button"
+          data-menu-trigger="more"
+          className={`nas-btn-ghost file-explorer-toolbar__more${moreMenu ? ' is-open' : ''}`}
+          title="더보기"
+          aria-label="더보기"
+          aria-haspopup="menu"
+          aria-expanded={Boolean(moreMenu)}
+          onClick={(event) => {
+            if (moreMenu) {
+              setMoreMenu(null);
+              return;
+            }
+            const rect = event.currentTarget.getBoundingClientRect();
+            setMoreMenu({ x: rect.right, y: rect.bottom + 4 });
+          }}
+        >
+          ⋯
+        </button>
+        {moreMenu ? (
+          <ContextMenu
+            x={moreMenu.x}
+            y={moreMenu.y}
+            items={desktopOverflowItems}
+            onClose={() => setMoreMenu(null)}
+          />
+        ) : null}
     </div>
   );
 }

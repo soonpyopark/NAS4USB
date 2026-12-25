@@ -42,7 +42,7 @@ function resolveMenuPosition(x, y, width, height) {
  *     label: string,
  *     danger?: boolean,
  *     disabled?: boolean,
- *     type?: 'item' | 'swatches',
+ *     type?: 'item' | 'swatches' | 'separator',
  *     value?: string,
  *     onClick?: () => void,
  *     onSelect?: (value: string) => void,
@@ -99,7 +99,9 @@ export default function ContextMenu({ x, y, items, onClose }) {
       onContextMenu={(event) => event.preventDefault()}
     >
       {items.map((item) =>
-        item.type === 'swatches' ? (
+        item.type === 'separator' ? (
+          <div key={item.id} className="my-1 h-px bg-nas-border" role="separator" />
+        ) : item.type === 'swatches' ? (
           <div key={item.id} className="px-3 py-2" role="none">
             <div className="mb-1.5 text-[10pt] text-slate-500">{item.label}</div>
             <FolderColorSwatches

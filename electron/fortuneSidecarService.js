@@ -86,7 +86,19 @@ export async function syncFortuneSidecarCopy(fromRelative, toRelative) {
 export async function syncFortuneSidecarMoveTree(fromRelative, toRelative) {
   const fromPath = normalizeRelativePath(fromRelative);
   const toPath = normalizeRelativePath(toRelative);
-  const root = resolvePortablePath('.');
+  if (!fromPath || fromPath === '.') return;
+
+  if (isSpreadsheetDocumentRelativePath(fromPath)) {
+    await moveSidecarIfExists(fromPath, toPath);
+    return;
+  }
+
+  let root;
+  try {
+    root = resolvePortablePath(fromPath);
+  } catch {
+    return;
+  }
 
   /**
    * @param {string} absoluteDir
@@ -121,11 +133,7 @@ export async function syncFortuneSidecarMoveTree(fromRelative, toRelative) {
     }
   }
 
-  await walk(root, '.');
-
-  if (isSpreadsheetDocumentRelativePath(fromPath)) {
-    await moveSidecarIfExists(fromPath, toPath);
-  }
+  await walk(root, fromPath);
 }
 
 /**
