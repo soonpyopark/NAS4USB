@@ -14,7 +14,7 @@ import {
   useRegisterEditorFileRename,
 } from '../../context/EditorFileRenameContext.jsx';
 
-const RHWP_VERSION = '0.9.2';
+const RHWP_VERSION = '0.9.3';
 const MOUNT_TIMEOUT_MS = 200_000;
 
 export default function HwpxEditorShell({
