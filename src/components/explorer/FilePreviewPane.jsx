@@ -29,8 +29,8 @@ import { labelForExternalMountPath } from '../../../shared/externalFolders.js';
 import { resolveComicFirstPage } from '../../lib/comicReader/firstPage.js';
 import { resolvePdfFirstPage } from '../../lib/pdf/firstPage.js';
 import { resolveWb4sPreview } from '../../lib/wb4s/previewWb4s.js';
-import { resolveVideoFirstFrame } from '../../lib/media/videoFirstFrame.js';
 import PreviewAudioPlayer from './PreviewAudioPlayer.jsx';
+import PreviewVideoPlayer from './PreviewVideoPlayer.jsx';
 import PreviewSpreadsheet from './PreviewSpreadsheet.jsx';
 import { sanitizePreviewHtml } from '../../lib/previewHtml.js';
 import FileIcon from './FileIcon.jsx';
@@ -300,9 +300,7 @@ export default function FilePreviewPane({
             setWb4sSource(preview.source);
           }
         } else if (kind === 'video') {
-          const first = await resolveVideoFirstFrame(entry.relativePath);
-          revoke = first.revoke;
-          if (!cancelled) setImageUrl(first.url);
+          if (!cancelled) setLoading(false);
         }
         if (!cancelled) setLoading(false);
       } catch (err) {
@@ -602,7 +600,7 @@ export default function FilePreviewPane({
             <p className="file-preview-pane__empty">불러오는 중…</p>
           ) : error ? (
             <p className="file-preview-pane__empty">{error}</p>
-          ) : kind === 'image' || kind === 'comic' || kind === 'pdf' || kind === 'video' ? (
+          ) : kind === 'image' || kind === 'comic' || kind === 'pdf' ? (
             <div className="file-preview-pane__media">
               {imageUrl ? (
                 <img src={imageUrl} alt={entry.name} className="file-preview-pane__image" />
@@ -610,10 +608,13 @@ export default function FilePreviewPane({
               {(kind === 'comic' || kind === 'pdf') && pageCount > 0 ? (
                 <p className="file-preview-pane__caption">첫 페이지 · 모두 {pageCount}페이지</p>
               ) : null}
-              {kind === 'video' && imageUrl ? (
-                <p className="file-preview-pane__caption">첫 화면</p>
-              ) : null}
             </div>
+          ) : kind === 'video' ? (
+            <PreviewVideoPlayer
+              key={entry.relativePath}
+              relativePath={entry.relativePath}
+              name={entry.name}
+            />
           ) : kind === 'audio' ? (
             <PreviewAudioPlayer
               key={entry.relativePath}
